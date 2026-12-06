@@ -1,0 +1,99 @@
+header:
+  version: 14
+
+machine: unkernel-lmp
+distro: lmp-base
+target: dd-unkernel-lmp-image
+
+# Frozen from the existing DD Scarthgap kas baseline. No factory manifest,
+# credentials, floating branches or external meta-unkernel layer are required.
+repos:
+  meta-dynamicdevices-bsp:
+    path: .
+  bitbake:
+    url: https://github.com/lmp-mirrors/bitbake
+    commit: 139f61fe9eec221745184a14b3618d2dfa650b91
+    path: layers/bitbake
+    layers:
+      .: disabled
+  openembedded-core:
+    url: https://github.com/lmp-mirrors/openembedded-core
+    commit: 7a59dc5ee6edd9596e87c2fbcd1f2594c06b3d1b
+    path: layers/openembedded-core
+    layers:
+      meta:
+  meta-lmp:
+    url: https://github.com/foundriesio/meta-lmp
+    commit: d176612d7fc811bb8f511fcaa06dc617513c0eb5
+    path: layers/meta-lmp
+    layers:
+      meta-lmp-base:
+      meta-lmp-bsp:
+  meta-clang:
+    url: https://github.com/lmp-mirrors/meta-clang
+    commit: eaa08939eaec9f620b14742ff3ac568553683034
+    path: layers/meta-clang
+  meta-openembedded:
+    url: https://github.com/lmp-mirrors/meta-openembedded
+    commit: c29a18fa39ede952f3f6108ec007c1906e2d9a0d
+    path: layers/meta-openembedded
+    layers:
+      meta-oe:
+      meta-networking:
+      meta-filesystems:
+      meta-perl:
+      meta-python:
+      meta-multimedia:
+  meta-security:
+    url: https://github.com/lmp-mirrors/meta-security
+    commit: bc865c5276c2ab4031229916e8d7c20148dfbac3
+    path: layers/meta-security
+    layers:
+      .:
+      meta-tpm:
+      meta-parsec:
+      meta-integrity:
+  meta-updater:
+    url: https://github.com/lmp-mirrors/meta-updater
+    commit: b275153c9c8ea09e27d41db9f2faba3ebf92d2c2
+    path: layers/meta-updater
+  meta-virtualization:
+    url: https://github.com/lmp-mirrors/meta-virtualization
+    commit: 02f72c96bf9acd0bd3ae0463f482bce8feabe749
+    path: layers/meta-virtualisation
+  meta-arm:
+    url: https://github.com/lmp-mirrors/meta-arm
+    commit: f3640941c600d03ea53ce5b9254f0fead18f8bc0
+    path: layers/meta-arm
+    layers:
+      meta-arm:
+      meta-arm-toolchain:
+      meta-arm-bsp:
+  meta-freescale:
+    url: https://github.com/lmp-mirrors/meta-freescale
+    commit: dd3733cd91f5c85db83e49edeb3c644f424b7c7a
+    path: layers/meta-freescale
+  meta-freescale-3rdparty:
+    url: https://github.com/lmp-mirrors/meta-freescale-3rdparty
+    commit: 1dfc65dd2006b51d156be5bcda0e3c72c936ad0a
+    path: layers/meta-freescale-3rdparty
+  meta-raspberrypi:
+    url: https://github.com/lmp-mirrors/meta-raspberrypi
+    commit: 3b27c95c163a042f8056066ec3d27edfcc42da7f
+    path: layers/meta-raspberrypi
+  meta-yocto:
+    url: https://github.com/lmp-mirrors/meta-yocto
+    commit: 7f1be5a930554ea5036d2c806aa752ae0b2de826
+    path: layers/meta-yocto
+    layers:
+      meta-yocto-bsp:
+
+local_conf_header:
+  unkernel-lmp: |
+    BB_NUMBER_THREADS = "2"
+    PARALLEL_MAKE = "-j 2"
+    PACKAGE_CLASSES = "package_rpm"
+    INHERIT += "rm_work"
+    DL_DIR = "${TOPDIR}/../downloads"
+    SSTATE_DIR = "${TOPDIR}/../sstate-cache"
+    BB_DISKMON_DIRS = "STOPTASKS,${TMPDIR},10G,100K STOPTASKS,${DL_DIR},10G,100K HALT,${TMPDIR},1G,10K"
