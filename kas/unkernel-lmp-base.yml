@@ -18,6 +18,16 @@ repos:
     url: https://github.com/DynamicDevices/meta-dynamicdevices-distro
     commit: f8dd4611c9060d380ffff601f4446e89e237ffc4
     path: layers/meta-dynamicdevices-distro
+  meta-rust-bin:
+    url: https://github.com/rust-embedded/meta-rust-bin.git
+    commit: 96c802da6a582978721e60b96487d460c8eadf38
+    path: layers/meta-rust-bin
+  meta-nxp-connectivity:
+    url: https://github.com/dynamicdevices/meta-nxp-connectivity
+    commit: fc89124886d4a01af9dd72d7890fdf491317bbff
+    path: layers/meta-nxp-connectivity
+    layers:
+      meta-nxp-zigbee-rcp:
   bitbake:
     url: https://github.com/lmp-mirrors/bitbake
     commit: 139f61fe9eec221745184a14b3618d2dfa650b91
