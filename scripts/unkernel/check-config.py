@@ -58,6 +58,12 @@ def check_regression(values, baseline):
     if not values.get('MACHINE') or values['MACHINE'] == 'unkernel-lmp':
         raise ValueError('Regression comparison requires an existing physical MACHINE')
     require(values, 'DISTRO', 'lmp-base')
+    # Equal sparse/failed dumps are not evidence of unchanged metadata.
+    for key in ('MACHINE', 'DISTRO', 'IMAGE_FSTYPES', 'IMAGE_CLASSES',
+                'IMAGE_INSTALL', 'DISTRO_FEATURES',
+                'VIRTUAL-RUNTIME_init_manager', 'LMP_USER'):
+        if not values.get(key) or not baseline.get(key):
+            raise ValueError(f'Incomplete existing-machine environment: {key}')
     for key in REGRESSION_KEYS:
         # Presence as well as value must match; unset is distinct from empty.
         if (key in values) != (key in baseline) or values.get(key) != baseline.get(key):

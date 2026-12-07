@@ -54,7 +54,9 @@ class ConfigTests(unittest.TestCase):
 
     def test_regression(self):
         original = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',
-                    'IMAGE_FSTYPES': 'wic wic.gz wic.bmap', 'IMAGE_CLASSES': 'image_types'}
+                    'IMAGE_FSTYPES': 'wic wic.gz wic.bmap', 'IMAGE_CLASSES': 'image_types',
+                    'IMAGE_INSTALL': 'packagegroup-core-boot', 'DISTRO_FEATURES': 'pam systemd',
+                    'VIRTUAL-RUNTIME_init_manager': 'systemd', 'LMP_USER': 'fio'}
         guard.check_regression(original.copy(), original)
         for key in guard.REGRESSION_KEYS:
             with self.subTest(key=key):
@@ -66,6 +68,11 @@ class ConfigTests(unittest.TestCase):
     def test_equal_but_leaked_configuration_is_rejected(self):
         values = {'MACHINE': 'physical', 'DISTRO': 'lmp-base', 'IMAGE_INSTALL': 'dd-unkernel-runtime'}
         with self.assertRaises(ValueError):
+            guard.check_regression(values, values.copy())
+
+    def test_equal_incomplete_dumps_are_not_regression_evidence(self):
+        values = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base'}
+        with self.assertRaisesRegex(ValueError, 'Incomplete'):
             guard.check_regression(values, values.copy())
 
 

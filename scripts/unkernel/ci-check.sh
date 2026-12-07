@@ -10,4 +10,5 @@ sh -n scripts/unkernel/build.sh
 node --check scripts/unkernel/preview/app.mjs
 python3 scripts/unkernel/test-config.py
 python3 scripts/unkernel/test-build.py
+python3 scripts/unkernel/test-regression.py
 node --test scripts/unkernel/test-runner.mjs scripts/unkernel/test-preview.mjs

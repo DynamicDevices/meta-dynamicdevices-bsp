@@ -227,12 +227,34 @@ For existing-machine regressions, save environments with the same pins,
 configuration and recipe first at the pre-unkernel BSP and then at the candidate:
 
 ```sh
+python3 scripts/unkernel/regression-config.py "$PHYSICAL_MACHINE" "$BASELINE_BSP" "$BASELINE_OVERRIDE"
+python3 scripts/unkernel/regression-config.py "$PHYSICAL_MACHINE" "$CANDIDATE_BSP" "$CANDIDATE_OVERRIDE"
+```
+
+Run these commands from the candidate tooling checkout on the approved builder.
+The BSP arguments select independent source trees at recorded exact revisions;
+the override paths must not exist. The helper validates that the physical
+machine configuration exists and writes only the machine, `core-image-minimal`
+target and local BSP path override. JSON is accepted as YAML by kas. It neither
+runs metadata nor supplies factory identity or credentials.
+
+Using the candidate's pinned manifest for both comparisons, run each environment
+capture serially, with separate absolute build directories and new output paths:
+
+```sh
+KAS_BUILD_DIR="$BASELINE_BUILD" kas shell "kas/unkernel-lmp-base.yml:$BASELINE_OVERRIDE" -c 'bitbake -e core-image-minimal' > "$BASELINE_ENV"
+KAS_BUILD_DIR="$CANDIDATE_BUILD" kas shell "kas/unkernel-lmp-base.yml:$CANDIDATE_OVERRIDE" -c 'bitbake -e core-image-minimal' > "$CANDIDATE_ENV"
 python3 scripts/unkernel/check-config.py "$CANDIDATE_ENV" --baseline "$BASELINE_ENV"
 ```
 
+Stop if either capture fails; never compare its partial output as acceptance.
+Do not overlap these captures with builds sharing mutable checkouts. These are
+metadata-only operations: no physical image build, factory access or device test.
+
 The comparison requires the same existing physical machine and distro, compares
 the declared machine/image/runtime settings including unset-versus-empty values,
-and rejects leaked unkernel settings. It is metadata regression evidence only,
+rejects incomplete environment dumps and leaked unkernel settings.
+It is metadata regression evidence only,
 not a physical-hardware or complete-package/task-graph equivalence claim.
 
 Yocto tasks run on the approved ai-tools executor, not the developer laptop.
