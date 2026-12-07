@@ -10,6 +10,14 @@ target: dd-unkernel-lmp-image
 repos:
   meta-dynamicdevices-bsp:
     path: .
+  meta-dynamicdevices:
+    url: https://github.com/DynamicDevices/meta-dynamicdevices
+    commit: eddf2f8df40d6f6d23da4202c2d0c937b2da4f6b
+    path: layers/meta-dynamicdevices
+  meta-dynamicdevices-distro:
+    url: https://github.com/DynamicDevices/meta-dynamicdevices-distro
+    commit: f8dd4611c9060d380ffff601f4446e89e237ffc4
+    path: layers/meta-dynamicdevices-distro
   bitbake:
     url: https://github.com/lmp-mirrors/bitbake
     commit: 139f61fe9eec221745184a14b3618d2dfa650b91

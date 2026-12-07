@@ -51,6 +51,10 @@ kas build kas/unkernel-lmp-base.yml
 ```
 
 All external repositories in that file use exact commits. The additional
+Dynamic Devices parent and distro layers retain the existing BSP's shared
+class dependencies, including the unchanged signing override. The distro-layer
+pin is the parent repository's recorded gitlink, not its current working HEAD.
+The additional
 hardware metadata layers supply recipes matched by the BSP's existing appends;
 loading them does not select a physical machine or enable its device features.
 Do not hide dangling appends or weaken QA to parse this target. The build uses
