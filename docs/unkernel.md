@@ -86,6 +86,7 @@ do not import the SDK or boot a guest:
 
 ```sh
 node --test scripts/unkernel/test-runner.mjs
+node --test scripts/unkernel/test-preview.mjs
 python3 scripts/unkernel/test-config.py
 python3 scripts/unkernel/test-build.py
 sh -n scripts/unkernel/guest-proof.sh
@@ -97,9 +98,12 @@ no-host-mount, no-guest-network test service (at most five minutes, two CPUs,
 SDK archive through its licensed distribution, verify the SHA256 above before
 extracting into a fresh private directory and retain provenance of the extracted
 runtime. The CLI rejects a changed `node.mjs` before importing it (pinned entry
-SHA256 `bcea031a6a4d59de33282f7ffa849d9727438c6fd99e9c2a163d7242f3c5ba83`).
-That entry check does not attest adjacent modules/WASM: archive verification and
-trusted extraction of the complete runtime remain caller responsibilities.
+SHA256 `bcea031a6a4d59de33282f7ffa849d9727438c6fd99e9c2a163d7242f3c5ba83`),
+then verifies all18 distribution files and three licence/notice files against
+`sdk-files.json`. That map was recorded from the accepted pinned extraction,
+including its nested `_chunks`, WASM and web entry. No runtime code is imported
+during verification. Obtain and verify the licensed original archive as above;
+the map is not permission to redistribute SDK binaries or change their licence.
 Use the verified archive's `package/dist/node.mjs` as SDK_NODE_ENTRY below.
 
 ```sh
@@ -117,6 +121,47 @@ The outer service's independent deadline is still required. A fresh native
 kernel is not browser Reset evidence. Browser acceptance must separately prove
 boot, fio execution, a marker followed by Reset, marker absence and healthy boot
 on the same image/runtime. Never treat mocked unit tests as guest acceptance.
+
+### Portable private browser preview
+
+From a checkout containing these tools, stage only verified static assets into
+a new directory. No guest or SDK code executes during staging:
+
+```sh
+node scripts/unkernel/prepare-preview.mjs "$VERIFIED_SDK_PACKAGE" "$IMAGE" \
+  "$EXPECTED_IMAGE_SHA256" "$IMAGE_SOURCE_COMMIT" "$NEW_WEBROOT"
+```
+
+`VERIFIED_SDK_PACKAGE` is the archive's `package/` directory, not `dist/`.
+The image source commit must be the full40-character revision from its build
+receipt. The helper verifies every pinned SDK file and retained licence/notice,
+checks the input image hash, copies only that allowlist plus the page/checks,
+and hashes the copies again. It writes `artifact.json` last with the image,
+source and SDK identities and all staged artifact hashes. An existing output
+directory is refused; failed staging is not a ready preview. SDK assets and
+image binaries are not vendored into this Git repository or approved for public
+publication by this private-preview procedure.
+
+On ai-tools run the portable static server under the approved unprivileged,
+loopback-only service with its enforced lifetime/resource limits:
+
+```sh
+node scripts/unkernel/serve-preview.mjs "$NEW_WEBROOT" "$LOOPBACK_PORT"
+```
+
+`node scripts/unkernel/serve-preview.mjs --check "$NEW_WEBROOT"` performs the
+same startup artifact checks without binding a port or executing guest code.
+
+The server validates the ready manifest and all artifact hashes before binding
+only127.0.0.1. It serves only the fixed staged allowlist, supports GET/HEAD and
+single byte ranges, sets COOP/COEP and refuses writes or external Host headers.
+It has no guest-control/upload/proxy API. The page shows the exact source/image
+identity, defaults to fio SDK execution and exposes explicit boot/check/reset
+buttons; it contains no personal paths, fixed host address or approval expiry.
+The enclosing infra launcher still owns host identity, SSH forwarding and the
+four-hour/approval-expiry cutoff. Starting this server alone does not establish
+those controls, prove browser boot or prove Reset semantics. Preserve the
+existing accepted preview until an explicitly selected replacement is ready.
 
 ## Build configuration
 

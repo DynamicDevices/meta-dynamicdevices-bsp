@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: MIT
+// Static staging only; never imports or executes SDK code. Assisted-by: Briar.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {imageSha256} from './hash.mjs';
+import {SDK, sdkSourceFile, verifySdkPackage} from './sdk.mjs';
+export {SDK};
+
+// Test fixtures inject their own hash map; production CLI always uses SDK above.
+export async function preparePreview({sdkPackage, image, expectedHash, sourceCommit, destination, sdk = SDK}) {
+  if (!/^[a-f0-9]{64}$/.test(expectedHash || '') || !/^[a-f0-9]{40}$/.test(sourceCommit || ''))
+    throw new Error('Expected image SHA256 and full source commit are required');
+  const packageRoot = path.resolve(sdkPackage);
+  await verifySdkPackage(packageRoot, sdk);
+  if (await imageSha256(image) !== expectedHash) throw new Error('Image SHA256 mismatch');
+  // mkdir without recursive mode refuses existing evidence and incomplete stages.
+  await fs.mkdir(destination);
+  const artifacts = {};
+  async function copy(source, relative, expected) {
+    const target = path.join(destination, relative);
+    await fs.mkdir(path.dirname(target), {recursive: true});
+    await fs.copyFile(source, target, fs.constants.COPYFILE_EXCL);
+    const hash = await imageSha256(target);
+    if (expected && hash !== expected) throw new Error(`Staged asset hash mismatch: ${relative}`);
+    artifacts[relative] = hash;
+  }
+  for (const [relative, hash] of Object.entries(sdk.files)) {
+    const output = 'sdk/' + (relative.startsWith('dist/') ? relative.slice(5) : relative);
+    await copy(await sdkSourceFile(packageRoot, relative), output, hash);
+  }
+  await copy(image, 'dd-unkernel-lmp-image.ext4', expectedHash);
+  for (const file of ['index.html', 'app.mjs'])
+    await copy(fileURLToPath(new URL(`./preview/${file}`, import.meta.url)), file);
+  await copy(fileURLToPath(new URL('./guest-proof.sh', import.meta.url)), 'guest-proof.sh');
+  const manifest = {schema: 1, sourceCommit, imageSha256: expectedHash,
+    imageBytes: (await fs.stat(path.join(destination, 'dd-unkernel-lmp-image.ext4'))).size,
+    sdkVersion: sdk.version, sdkArchiveSha256: sdk.archiveSha256, artifacts};
+  // Written last; incomplete staging never produces a ready artifact manifest.
+  await fs.writeFile(path.join(destination, 'artifact.json'), JSON.stringify(manifest, null, 2) + '\n', {flag: 'wx'});
+  return manifest;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const [sdkPackage, image, expectedHash, sourceCommit, destination, ...extra] = process.argv.slice(2);
+  if (!destination || extra.length)
+    throw new Error('Usage: node prepare-preview.mjs SDK_PACKAGE IMAGE EXPECTED_SHA256 SOURCE_COMMIT NEW_WEBROOT');
+  try {
+    const receipt = await preparePreview({sdkPackage, image, expectedHash, sourceCommit, destination});
+    console.log(JSON.stringify({result: 'staged', sourceCommit, imageSha256: receipt.imageSha256}));
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+}

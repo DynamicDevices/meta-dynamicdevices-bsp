@@ -1,0 +1,27 @@
+{
+  "version": "0.3.0-261202-b033dc7",
+  "archiveSha256": "8d080d9446794c444e5a86704781d23e7ce33638c795d2293338a728977a91c3",
+  "files": {
+    "dist/node.d.mts": "3e6b0de96098128770af182d28c81373a19124a38ec4bfddebf7b8641ffddefe",
+    "dist/web.d.mts": "c02ef1ccf4ddc0aa9ae9ed7ad8f1f34874418a0b4d018e590c5fa9197d4d4717",
+    "dist/cli.d.mts": "f4c5cf9bb78e85f15dc27180260637cf24b2a24bc39e0788783a3accc4dde614",
+    "dist/_chunks/cli-imports.mjs": "36f7f2687a3ef7e3014afc0d5c010f1655a86c9b18e7292a5dc0cf26e34eb460",
+    "dist/_chunks/index.d.mts": "1549d7d6215f635c1ff28febc4a4eba77b133276606fe40cab56de2bbabe5032",
+    "dist/_chunks/node.mjs": "1bf2e686f0da0764e01f5fbd0de03de19eb6cde382c9da49abfff6065f5e3ced",
+    "dist/_chunks/client.mjs": "c9cc231ed46a169b6a5dadf040dd5e19ecde25152bb0b09ad1ead1425c44075b",
+    "dist/_chunks/vk-shader.mjs": "10fa58e384c1786282a938145f8f36b36bc9b2e70d73c48134b0c0c018afb4e7",
+    "dist/_chunks/rolldown-runtime.mjs": "4b292861a6f77cc1c93684dd21d7538f51ab2bef9620069486d9869ca39f86d5",
+    "dist/_chunks/core.mjs": "5d9a5b391998d89c77cd65808dc8c90e96b67d45bfd657e7bd1e6bccbc11a8dc",
+    "dist/_chunks/vk-host.mjs": "31144191d1f426a40633952cde4cca66d71a5c77cc34a6741b12bc51e058561e",
+    "dist/node.mjs": "bcea031a6a4d59de33282f7ffa849d9727438c6fd99e9c2a163d7242f3c5ba83",
+    "dist/virgl.mjs": "ab244c6bbd34b22a36a3042b01acb92412d109ef7f6ca61c41abc1b2d8276115",
+    "dist/web.mjs": "aa68156463de6b3194b1372832d2265bd064e8767d5bd80c14e2a57e953d47c7",
+    "dist/kwvk-naga.wasm": "03231fb0ca6ce2214b9152739e6589c7713c6c2dba1f1226d0fb974ca8731f63",
+    "dist/cli.mjs": "6ae82ed135055b2adc694daac4df5f105371b5599568be8fc310347b698ad68b",
+    "dist/virgl.wasm": "8d0fa5ff9ac7c9360f82fd3d88b530e2d9510076d0d6fef0a7ff2cb344d35979",
+    "dist/unkernel.wasm": "afc466ff6a95373c20806ca3f78def37481f80556c396cddfec0cf6cd9e80fae",
+    "LICENSE": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c",
+    "LICENSE-MIT": "e2aa219a64c76b5bd06d177c4229a95edfff44a0276af9eb4b4b8e20c613e05e",
+    "THIRD-PARTY.md": "3aaf44e8680f98a5c37918f47397b3b68a5ba426b5ccce21a059b04f7cc1dab4"
+  }
+}

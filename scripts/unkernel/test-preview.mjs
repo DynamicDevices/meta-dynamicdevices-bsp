@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: MIT
+// Static fixture tests; no server, browser, SDK or guest execution.
+// Assisted-by: Briar.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {get} from 'node:http';
+import {preparePreview, SDK} from './prepare-preview.mjs';
+import {SDK_NODE_SHA256} from './test-guest.mjs';
+import {createPreviewServer} from './serve-preview.mjs';
+
+const hash = text => createHash('sha256').update(text).digest('hex');
+async function fixture(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'unkernel-preview-'));
+  t.after(() => fs.rm(root, {recursive: true, force: true}));
+  const sdkPackage = path.join(root, 'package');
+  await fs.mkdir(path.join(sdkPackage, 'dist'), {recursive: true});
+  const files = {'dist/web.mjs': 'throw new Error("must never execute SDK during staging")', LICENSE: 'fixture licence'};
+  for (const [file, contents] of Object.entries(files)) await fs.writeFile(path.join(sdkPackage, file), contents);
+  const image = path.join(root, 'image.ext4');
+  await fs.writeFile(image, 'fixture image');
+  return {sdkPackage, image, expectedHash: hash('fixture image'),
+    sourceCommit: 'a'.repeat(40), destination: path.join(root, 'web'),
+    sdk: {version: SDK.version, archiveSha256: SDK.archiveSha256,
+      files: Object.fromEntries(Object.entries(files).map(([name, text]) => [name, hash(text)]))}};
+}
+
+test('all staged assets and licence are hashed, identity written last', async t => {
+  const input = await fixture(t);
+  const receipt = await preparePreview(input);
+  assert.equal(receipt.imageSha256, input.expectedHash);
+  assert.equal(receipt.sourceCommit, input.sourceCommit);
+  assert.equal(receipt.artifacts['sdk/web.mjs'], input.sdk.files['dist/web.mjs']);
+  assert.equal(await fs.readFile(path.join(input.destination, 'sdk/LICENSE'), 'utf8'), 'fixture licence');
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(input.destination, 'artifact.json'))), receipt);
+  const page = await fs.readFile(path.join(input.destination, 'index.html'), 'utf8');
+  assert.doesNotMatch(page, /23:44|127\.0\.0\.1|\/srv\/|\/data_drive\//);
+});
+
+test('changed SDK is rejected before creating a webroot', async t => {
+  const input = await fixture(t);
+  await fs.writeFile(path.join(input.sdkPackage, 'dist/web.mjs'), 'changed');
+  await assert.rejects(preparePreview(input), /SDK asset hash mismatch/);
+  await assert.rejects(fs.access(input.destination));
+});
+
+test('wrong image hash is rejected before creating a webroot', async t => {
+  const input = await fixture(t);
+  await assert.rejects(preparePreview({...input, expectedHash: '0'.repeat(64)}), /Image SHA256 mismatch/);
+  await assert.rejects(fs.access(input.destination));
+});
+
+test('SDK file symlinks are refused even with matching content', async t => {
+  const input = await fixture(t);
+  const file = path.join(input.sdkPackage, 'dist/web.mjs');
+  await fs.rename(file, file + '.original');
+  await fs.symlink(file + '.original', file);
+  await assert.rejects(preparePreview(input), /must not traverse symlinks/);
+});
+
+test('existing output and its evidence remain untouched', async t => {
+  const input = await fixture(t);
+  await fs.mkdir(input.destination);
+  await fs.writeFile(path.join(input.destination, 'old'), 'preserve');
+  await assert.rejects(preparePreview(input), /EEXIST/);
+  assert.equal(await fs.readFile(path.join(input.destination, 'old'), 'utf8'), 'preserve');
+});
+
+test('traversal and incomplete source identity are refused', async t => {
+  const input = await fixture(t);
+  await assert.rejects(preparePreview({...input, sourceCommit: 'short'}), /full source commit/);
+  await assert.rejects(preparePreview({...input, sdk: {...input.sdk,
+    files: {'../escape': '0'.repeat(64)}}}), /Invalid SDK asset path/);
+});
+
+test('native and browser SDK pins agree', () => {
+  assert.equal(SDK.files['dist/node.mjs'], SDK_NODE_SHA256);
+  assert.equal(Object.keys(SDK.files).length, 21);
+  for (const value of Object.values(SDK.files)) assert.match(value, /^[a-f0-9]{64}$/);
+});
+
+test('loopback server serves only verified artifacts with Range and isolation headers', async t => {
+  const input = await fixture(t);
+  await preparePreview(input);
+  await fs.writeFile(path.join(input.destination, 'not-an-artifact'), 'private fixture');
+  const server = await createPreviewServer(input.destination, {sdk: input.sdk});
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const root = await fetch(base + '/');
+    assert.equal(root.status, 200);
+    assert.equal(root.headers.get('cross-origin-opener-policy'), 'same-origin');
+    assert.equal(root.headers.get('cross-origin-embedder-policy'), 'require-corp');
+    assert.match(await root.text(), /LmP \+ systemd/);
+    const image = base + '/dd-unkernel-lmp-image.ext4';
+    const head = await fetch(image, {method: 'HEAD'});
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('content-length'), String('fixture image'.length));
+    assert.equal(await head.text(), '');
+    const range = await fetch(image, {headers: {Range: 'bytes=0-3'}});
+    assert.equal(range.status, 206);
+    assert.equal(range.headers.get('content-range'), 'bytes 0-3/13');
+    assert.equal(await range.text(), 'fixt');
+    const suffix = await fetch(image, {headers: {Range: 'bytes=-5'}});
+    assert.equal(suffix.status, 206);
+    assert.equal(await suffix.text(), 'image');
+    for (const value of ['bytes=-0', 'bytes=999-', 'bytes=3-1', 'bytes=0-1,3-4']) {
+      const response = await fetch(image, {headers: {Range: value}});
+      assert.equal(response.status, 416, value);
+      await response.text();
+    }
+    for (const resource of ['/not-an-artifact', '/sdk/../not-an-artifact', '/%00', '/.git/config']) {
+      const response = await fetch(base + resource);
+      assert.equal(response.status, 404, resource);
+      assert.doesNotMatch(await response.text(), /private fixture/);
+    }
+    const write = await fetch(base + '/', {method: 'POST', body: 'not accepted'});
+    assert.equal(write.status, 405);
+    await write.text();
+    // fetch may normalize Host to the URL; exercise the wire header explicitly.
+    const hostStatus = await new Promise((resolve, reject) => {
+      const request = get(base + '/', {headers: {Host: 'external.example'}}, response => {
+        response.resume();
+        response.on('end', () => resolve(response.statusCode));
+      });
+      request.on('error', reject);
+    });
+    assert.equal(hostStatus, 403);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('server refuses changed artifacts and cannot expand the allowlist', async t => {
+  const input = await fixture(t);
+  await preparePreview(input);
+  await fs.writeFile(path.join(input.destination, 'dd-unkernel-lmp-image.ext4'), 'changed');
+  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk}), /Artifact hash mismatch/);
+  const manifestPath = path.join(input.destination, 'artifact.json');
+  const manifest = JSON.parse(await fs.readFile(manifestPath));
+  manifest.artifacts['secret'] = '0'.repeat(64);
+  await fs.writeFile(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk}), /Artifact allowlist mismatch/);
+});

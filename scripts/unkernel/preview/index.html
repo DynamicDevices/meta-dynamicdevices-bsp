@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT; Assisted-by: Briar. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LmP unkernel acceptance</title>
+<style>
+body{background:#101622;color:#e4edf4;font:16px system-ui;max-width:1100px;margin:2rem auto;padding:0 1rem}
+button,textarea,select{font:inherit;background:#203044;color:inherit;border:1px solid #536478;border-radius:6px;padding:.6rem;margin:.25rem}
+pre{background:#070b12;padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto}
+textarea{display:block;width:95%;min-height:4rem}code{overflow-wrap:anywhere}
+</style>
+<h1>LmP + systemd on unkernel</h1>
+<p>Standalone Scarthgap lmp-base acceptance. Not factory/OTA or physical-hardware acceptance. One CPU, 1 GiB RAM. No guest network, host devices or persistent disk.</p>
+<p id="artifact">Artifact identity not loaded.</p>
+<button id="boot">Boot LmP image</button>
+<button id="proof" disabled>Run LmP boot checks</button>
+<button id="reset" disabled>Reset guest</button>
+<p id="status" role="status">Ready — image has not booted.</p>
+<label for="user">SDK user</label><select id="user"><option value="fio">fio (standard LmP user)</option><option value="root">root (disposable guest)</option></select>
+<label for="command">Guest command</label>
+<textarea id="command">id; cat /etc/os-release; cat /proc/1/comm; systemctl is-system-running</textarea>
+<button id="run" disabled>Run guest command</button>
+<pre id="output" aria-label="Guest output"></pre>
+<p>Assisted-by: Briar. This preview does not change the accepted public desktop. Server lifetime is controlled by its operator.</p>
+<script type="module" src="./app.mjs"></script>
+</html>

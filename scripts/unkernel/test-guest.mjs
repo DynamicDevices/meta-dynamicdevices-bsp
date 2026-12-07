@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Finite ai-tools native acceptance. Assisted-by: Briar.
 import fs from 'node:fs/promises';
-import {createReadStream} from 'node:fs';
-import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {imageSha256} from './hash.mjs';
+import {verifySdkPackage} from './sdk.mjs';
+export {imageSha256};
 
 // Node entry from the unchanged archive verified during the original proof.
 export const SDK_NODE_SHA256 = 'bcea031a6a4d59de33282f7ffa849d9727438c6fd99e9c2a163d7242f3c5ba83';
 
-export async function imageSha256(image) {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(image)) hash.update(chunk);
-  return hash.digest('hex');
-}
-
 // Injection is for host-side unit tests; the CLI always imports the selected SDK.
-export async function acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256 = null}) {
+export async function acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256 = null, sdkAssetCount = 0}) {
   if (!/^[a-f0-9]{64}$/.test(expectedHash || ''))
     throw new Error('Expected image SHA256 must be 64 lowercase hex characters');
   const before = await imageSha256(image);
@@ -72,7 +67,8 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
     result: 'pass', image: path.basename(image), sha256: after,
     requiredSdk: '0.3.0-261202-b033dc7',
     verifiedSdkNodeEntrySha256: sdkNodeSha256,
-    sdkVerification: 'entry hash checked by CLI; caller must verify archive and remaining extracted runtime',
+    verifiedSdkAssetCount: sdkAssetCount,
+    sdkVerification: sdkAssetCount ? 'pinned SDK files and licences checked by CLI before import' : 'injected test interface; no SDK verification',
     network: false, mounts: [],
     reset: 'new kernel instance, not browser Reset acceptance',
   }, null, 2) + '\n');
@@ -90,8 +86,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   try {
     const sdkNodeSha256 = await imageSha256(entry);
     if (sdkNodeSha256 !== SDK_NODE_SHA256) throw new Error('SDK Node entry SHA256 mismatch');
+    const sdkAssetCount = await verifySdkPackage(path.resolve(path.dirname(entry), '..'));
     const {createKernel} = await import(pathToFileURL(path.resolve(entry)));
-    await acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256});
+    await acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256, sdkAssetCount});
     console.log('LMP_NATIVE_ACCEPTANCE_PASS');
   } catch (error) {
     console.error(error.message);
