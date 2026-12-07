@@ -61,10 +61,12 @@ The additional
 hardware metadata layers supply recipes matched by the BSP's existing appends;
 loading them does not select a physical machine or enable its device features.
 Do not hide dangling appends or weaken QA to parse this target. The build uses
-its own downloads/sstate directories and two build threads. Scarthgap metadata
-also uses two parser workers to stay inside the 3 GiB builder memory limit.
-Scarthgap metadata
-is not assumed to reuse Wrynose sstate. This command is a configuration interface,
+its own downloads/sstate directories, one concurrent BitBake task, two parser
+workers and at most two compile workers. Native Clang compiles with one worker:
+concurrent LLVM table generators exceeded the 3 GiB builder limit. The complete
+standard LmP toolchain and LLVM targets remain unchanged; no larger memory or
+swap limit is required by this configuration. Scarthgap metadata is not assumed
+to reuse Wrynose sstate. This command is a configuration interface,
 not evidence that the remote build has passed.
 
 Yocto tasks run on the approved ai-tools executor, not the developer laptop.
