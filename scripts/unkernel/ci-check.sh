@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Pure source/fixture checks only: no SDK import, guest, server deployment or
+# Yocto execution. Safe on the GitHub-hosted CI runner. Assisted-by: Briar.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+cd "$root"
+sh -n scripts/unkernel/guest-proof.sh
+sh -n scripts/unkernel/build.sh
+node --check scripts/unkernel/preview/app.mjs
+python3 scripts/unkernel/test-config.py
+python3 scripts/unkernel/test-build.py
+node --test scripts/unkernel/test-runner.mjs scripts/unkernel/test-preview.mjs

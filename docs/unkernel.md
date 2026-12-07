@@ -92,6 +92,16 @@ python3 scripts/unkernel/test-build.py
 sh -n scripts/unkernel/guest-proof.sh
 ```
 
+`sh scripts/unkernel/ci-check.sh` runs this complete lightweight suite. The
+existing `yocto-lens (BSP + distro)` CI job also runs it with Node24.22.1,
+read-only repository permissions and no retained checkout credentials. No SDK,
+Yocto toolchain or npm dependency download is needed for these fixtures; the
+Node setup action reuses the hosted runner's tool cache when available. PR
+triggers are unfiltered so the required check cannot remain pending simply
+because a change touches only tools or documentation. Heavy metadata/build and
+real guest/browser acceptance still belong on the approved ai-tools executor;
+passing these CI fixtures is not that acceptance.
+
 Native guest execution belongs on ai-tools, inside the existing unprivileged,
 no-host-mount, no-guest-network test service (at most five minutes, two CPUs,
 3GiB). Do not run these guest tests on the developer laptop. Obtain the pinned
