@@ -109,6 +109,7 @@ repos:
 local_conf_header:
   unkernel-lmp: |
     BB_NUMBER_THREADS = "2"
+    BB_NUMBER_PARSE_THREADS = "2"
     PARALLEL_MAKE = "-j 2"
     PACKAGE_CLASSES = "package_rpm"
     INHERIT += "rm_work"
