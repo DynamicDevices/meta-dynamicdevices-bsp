@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {fileURLToPath} from 'node:url';
 import {acceptance, imageSha256} from './test-guest.mjs';
 
 async function fixture(t) {
@@ -97,4 +100,20 @@ test('shutdown failure cannot leave a pass receipt', async t => {
   const mock = mockKernel({failStop: true});
   await assert.rejects(acceptance({...input, createKernel: mock.createKernel}), /shutdown failed/);
   await assert.rejects(fs.access(path.join(input.resultDir, 'acceptance.json')));
+});
+
+test('CLI rejects a changed SDK before importing its code', async t => {
+  const input = await fixture(t);
+  const entry = path.join(path.dirname(input.image), 'node.mjs');
+  await fs.writeFile(entry, 'throw new Error("SDK_IMPORTED_WITHOUT_VERIFICATION");');
+  await assert.rejects(promisify(execFile)(process.execPath, [
+    fileURLToPath(new URL('./test-guest.mjs', import.meta.url)),
+    entry, input.image, input.expectedHash, input.resultDir,
+  ]), error => {
+    assert.equal(error.code, 1);
+    assert.match(error.stderr, /SDK Node entry SHA256 mismatch/);
+    assert.doesNotMatch(error.stderr, /SDK_IMPORTED_WITHOUT_VERIFICATION/);
+    return true;
+  });
+  await assert.rejects(fs.access(input.resultDir));
 });

@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Host-only build-wrapper tests with a fake kas, never real metadata/Yocto.
+
+Assisted-by: Briar.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+RUNNER = Path(__file__).with_name('build.sh')
+MOCK = '''
+import json, os, pathlib, sys
+args = sys.argv[1:]
+with open(os.environ['MOCK_CALLS'], 'a') as log:
+    log.write(json.dumps(args) + '\\n')
+if args == ['--version']:
+    print('kas fixture, not a real build')
+elif args[0] == 'shell':
+    print(os.environ['MOCK_ENV'])
+elif args[0] == 'build':
+    deploy = pathlib.Path(os.environ['KAS_BUILD_DIR']) / 'tmp/deploy/images/unkernel-lmp'
+    deploy.mkdir(parents=True)
+    (deploy / 'dd-unkernel-lmp-image-unkernel-lmp.rootfs.ext4').write_bytes(b'fake image')
+    (deploy / 'dd-unkernel-lmp-image-unkernel-lmp.rootfs.manifest').write_text('fake package')
+else:
+    sys.exit(2)
+'''
+
+
+class BuildWrapperTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        kas = self.root / 'kas'
+        kas.write_text(f'#!{sys.executable}\n' + MOCK)
+        kas.chmod(0o755)
+        self.calls = self.root / 'calls.jsonl'
+        values = {'MACHINE': 'unkernel-lmp', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
+                  'VIRTUAL-RUNTIME_init_manager': 'systemd',
+                  'PREFERRED_PROVIDER_virtual/kernel': 'linux-dummy',
+                  'SERIAL_CONSOLES': '', 'USE_VT': '0', 'MACHINE_FEATURES': '',
+                  'IMAGE_FSTYPES': 'ext4', 'DISTRO_FEATURES': 'pam systemd',
+                  'IMAGE_CLASSES': 'dd-unkernel-image',
+                  'IMAGE_INSTALL': 'dd-unkernel-runtime',
+                  'MACHINE_ESSENTIAL_EXTRA_RDEPENDS': 'dd-unkernel-runtime'}
+        self.environment = os.environ | {
+            'PATH': str(self.root) + os.pathsep + os.environ['PATH'],
+            'MOCK_CALLS': str(self.calls),
+            'MOCK_ENV': '\n'.join(f'{key}="{value}"' for key, value in values.items()),
+            'KAS_BUILD_DIR': str(self.root / 'build'),
+        }
+        self.results = self.root / 'results'
+
+    def run_wrapper(self, mode):
+        return subprocess.run(['sh', str(RUNNER), mode, str(self.results)],
+                              env=self.environment, capture_output=True, text=True)
+
+    def test_preflight_does_not_build(self):
+        result = self.run_wrapper('preflight')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
+        self.assertEqual([call[0] for call in calls], ['--version', 'shell'])
+        self.assertEqual(json.loads((self.results / 'resolved-config.json').read_text())['result'], 'pass')
+
+    def test_bad_metadata_prevents_build(self):
+        self.environment['MOCK_ENV'] = self.environment['MOCK_ENV'].replace('IMAGE_FSTYPES="ext4"', 'IMAGE_FSTYPES="ext4 wic"')
+        result = self.run_wrapper('image')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('ext4 only', result.stderr)
+        self.assertFalse((self.root / 'build').exists())
+
+    def test_build_uses_exact_kas_command_and_collects_image(self):
+        result = self.run_wrapper('image')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
+        self.assertEqual(calls[-1], ['build', 'kas/unkernel-lmp-base.yml'])
+        self.assertEqual((self.results / 'dd-unkernel-lmp-image.ext4').read_bytes(), b'fake image')
+        self.assertEqual((self.results / 'image.sha256').read_text().split()[0], hashlib.sha256(b'fake image').hexdigest())
+
+    def test_existing_evidence_is_preserved(self):
+        self.results.mkdir()
+        (self.results / 'old').write_text('keep')
+        result = self.run_wrapper('preflight')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.results / 'old').read_text(), 'keep')
+        self.assertFalse(self.calls.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -42,8 +42,13 @@ layout. This does not change the LmP userspace or physical-target image formats.
 It also marks OE's default `rtc qemu-usermode` machine-feature backfill as
 considered: those features do not describe the unkernel runtime. An empty
 `MACHINE_FEATURES` assignment alone did not prevent that late backfill in
-attempt08. This correction still needs a new resolved-config/build/boot proof;
-the earlier image's successful boot does not validate this changed metadata.
+attempt08. A real kas4.8.2 preflight from a fresh independent checkout at
+`58daf3546fbfd38ff5ef9cf99f5739f70bc1337d` now confirms empty resolved machine
+features along with ext4-only outputs, fio, systemd and the console settings.
+The saved environment SHA256 is
+`3e650240635a09d8434bf0ca29fb4d94aaf19091d81590af3ef77504c1a5a9e5`.
+The correction still needs new image-build/boot proof; the earlier image's
+successful boot does not validate changed metadata.
 
 The dedicated minimal test image uses the actual `lmp-base` distro and requires
 PAM/systemd. It does not derive from `lmp-base-console-image`, which
@@ -66,6 +71,10 @@ Required acceptance for each integration candidate: exact image hash, `/etc/os-r
 systemd is actual PID1, boot reaches running/multi-user with no failed units,
 both unkernel services active, console/SDK execution, selected sandbox controls
 and a fresh boot after Reset. Record actual kernel/controller limitations.
+The portable guest check also requires the fio shadow password field to be
+locked, without emitting that field or any hash. That additional assertion
+must pass on the next candidate; the earlier proof only established fio IDs
+and SDK execution, not this explicit password-state check.
 Do not mask failed services or relax security to pass. The one-CPU generic proof
 exposed only the pids controller; CPU/memory cgroups, BPF firewalling, SMP,
 snapshots, Docker and OSTree/OTA need separate evidence.
@@ -78,6 +87,7 @@ do not import the SDK or boot a guest:
 ```sh
 node --test scripts/unkernel/test-runner.mjs
 python3 scripts/unkernel/test-config.py
+python3 scripts/unkernel/test-build.py
 sh -n scripts/unkernel/guest-proof.sh
 ```
 
@@ -122,9 +132,11 @@ builder checkout. `preflight` instead of `image` stops after resolving/checking
 metadata. The results parent must exist and the new directory must not.
 `KAS_BUILD_DIR` may select a separate absolute build directory; kas and the
 collector must use the same value. Record the selected kas/tool dependency
-versions and package hashes. The infra validation selects kas4.8.2; its first
-execution and full dependency lock are still pending. No host package upgrade
-is required. Build configuration uses checkout-local download/sstate storage;
+versions and package hashes. The successful infra preflight used kas4.8.2 in
+task-local Python storage, with runtime dependency versions and archive hashes
+retained in its installation report/lock. Its isolated Python package-build
+tools are separate inputs, not covered by a runtime-only dependency lock.
+No host package upgrade is required. Build configuration uses checkout-local download/sstate storage;
 record any explicit verified-cache overlay rather than silently treating cache
 reuse as a clean-cache build.
 

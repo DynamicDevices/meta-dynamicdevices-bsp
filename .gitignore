@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 *.pyo
 .Python
+
+# Standalone kas checkout/build outputs, never source or public PR evidence.
+/layers/
+/build/
+/downloads/
+/sstate-cache/

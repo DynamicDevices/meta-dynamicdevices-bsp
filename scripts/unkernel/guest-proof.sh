@@ -12,6 +12,13 @@ test "$(id -u fio)" = 1000
 test "$(id -g fio)" = 1000
 if id user >/dev/null 2>&1; then echo UNEXPECTED_SYNTHETIC_USER; exit 1; fi
 printf 'LMP_ACCOUNT='; id fio
+# Never print shadow entries or password hashes into acceptance evidence.
+password_state=$(getent shadow fio | cut -d: -f2)
+case "$password_state" in
+    '!'*|'*'*) printf 'FIO_PASSWORD_LOGIN=locked\n' ;;
+    *) echo FAIL_FIO_PASSWORD_NOT_LOCKED; exit 1 ;;
+esac
+unset password_state
 systemctl is-system-running --wait
 test "$(systemctl --failed --no-legend --no-pager | wc -l)" -eq 0
 systemctl is-active multi-user.target unkernel-runtime.service unkernel-tty.service
