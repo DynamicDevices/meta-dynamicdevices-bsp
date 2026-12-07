@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Check saved bitbake -e output, never execute or source it. Assisted-by: Briar."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+
+ASSIGNMENT = re.compile(r'^([^\s=]+)="(.*)"$')
+REGRESSION_KEYS = (
+    'MACHINE', 'DISTRO', 'MACHINE_FEATURES', 'SERIAL_CONSOLES', 'USE_VT',
+    'PREFERRED_PROVIDER_virtual/kernel', 'IMAGE_FSTYPES', 'IMAGE_CLASSES',
+    'MACHINE_ESSENTIAL_EXTRA_RDEPENDS', 'IMAGE_INSTALL',
+    'VIRTUAL-RUNTIME_init_manager', 'DISTRO_FEATURES', 'LMP_USER',
+)
+
+
+def load_environment(filename):
+    values = {}
+    with Path(filename).open() as stream:
+        for line in stream:
+            match = ASSIGNMENT.fullmatch(line.rstrip('\n'))
+            if match:
+                key, value = match.groups()
+                if key in values:
+                    raise ValueError(f'Duplicate resolved assignment: {key}')
+                values[key] = value
+    return values
+
+
+def require(values, key, expected):
+    if key not in values or values[key] != expected:
+        raise ValueError(f'{key}: expected {expected!r}, got {values.get(key)!r}')
+
+
+def check_virtual(values):
+    for key, expected in {
+        'MACHINE': 'unkernel-lmp', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
+        'VIRTUAL-RUNTIME_init_manager': 'systemd',
+        'PREFERRED_PROVIDER_virtual/kernel': 'linux-dummy',
+        'SERIAL_CONSOLES': '', 'USE_VT': '0', 'MACHINE_FEATURES': '',
+    }.items():
+        require(values, key, expected)
+    if values.get('IMAGE_FSTYPES', '').split() != ['ext4']:
+        raise ValueError('IMAGE_FSTYPES must resolve to ext4 only')
+    for key, required in {
+        'DISTRO_FEATURES': {'pam', 'systemd'},
+        'IMAGE_CLASSES': {'dd-unkernel-image'},
+        'MACHINE_ESSENTIAL_EXTRA_RDEPENDS': {'dd-unkernel-runtime'},
+        'IMAGE_INSTALL': {'dd-unkernel-runtime'},
+    }.items():
+        if not required <= set(values.get(key, '').split()):
+            raise ValueError(f'{key}: missing required virtual-machine values')
+
+
+def check_regression(values, baseline):
+    if not values.get('MACHINE') or values['MACHINE'] == 'unkernel-lmp':
+        raise ValueError('Regression comparison requires an existing physical MACHINE')
+    require(values, 'DISTRO', 'lmp-base')
+    for key in REGRESSION_KEYS:
+        # Presence as well as value must match; unset is distinct from empty.
+        if (key in values) != (key in baseline) or values.get(key) != baseline.get(key):
+            raise ValueError(f'Existing-machine regression: {key}')
+        if 'unkernel' in values.get(key, ''):
+            raise ValueError(f'Virtual-machine setting leaked into {key}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('environment', type=Path)
+    parser.add_argument('--baseline', type=Path,
+                        help='Existing-machine environment from pre-unkernel BSP; same pins/config/target')
+    args = parser.parse_args()
+    values = load_environment(args.environment)
+    if args.baseline:
+        check_regression(values, load_environment(args.baseline))
+    else:
+        check_virtual(values)
+    # Print a compact receipt; callers save it outside public source history.
+    receipt = {'result': 'pass', 'mode': 'regression' if args.baseline else 'virtual',
+               'environment_sha256': hashlib.sha256(args.environment.read_bytes()).hexdigest(),
+               'resolved': {key: values[key] for key in REGRESSION_KEYS if key in values}}
+    if args.baseline:
+        receipt['baseline_sha256'] = hashlib.sha256(args.baseline.read_bytes()).hexdigest()
+    print(json.dumps(receipt, sort_keys=True))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, OSError) as error:
+        raise SystemExit(str(error)) from error

@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+// Finite ai-tools native acceptance. Assisted-by: Briar.
+import fs from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+// Node entry from the unchanged archive verified during the original proof.
+export const SDK_NODE_SHA256 = 'bcea031a6a4d59de33282f7ffa849d9727438c6fd99e9c2a163d7242f3c5ba83';
+
+export async function imageSha256(image) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(image)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+// Injection is for host-side unit tests; the CLI always imports the selected SDK.
+export async function acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256 = null}) {
+  if (!/^[a-f0-9]{64}$/.test(expectedHash || ''))
+    throw new Error('Expected image SHA256 must be 64 lowercase hex characters');
+  const before = await imageSha256(image);
+  if (before !== expectedHash) throw new Error('Image SHA256 mismatch before boot');
+  // Refuse to overwrite evidence from an earlier execution.
+  await fs.mkdir(resultDir);
+  const boot = [];
+  const decoder = new TextDecoder();
+  let vm;
+  const start = () => createKernel({
+    distro: path.resolve(image), memoryMiB: 1024, cpus: 1,
+    net: false, mounts: [],
+    onOutput: bytes => boot.push(decoder.decode(bytes, {stream: true})),
+    log: line => boot.push(String(line) + '\n'),
+  });
+  const record = async (name, result, marker) => {
+    await fs.writeFile(path.join(resultDir, name), result.stdout + result.stderr);
+    if (result.exitCode !== 0 || (marker && !result.stdout.includes(marker)))
+      throw new Error(`Guest check failed: ${name}`);
+  };
+  try {
+    vm = await start();
+    const input = await fs.readFile(new URL('./guest-proof.sh', import.meta.url), 'utf8');
+    await record('guest-proof.txt', await vm.exec('/bin/sh', ['-s'], {
+      user: 'root', input, timeout: 150000, maxBuffer: 65536,
+    }), 'LMP_SYSTEMD_PROOF_PASS');
+    await record('fio-exec.txt', await vm.exec('/bin/sh', ['-ec',
+      'test "$(id -u)" = 1000; test "$(id -g)" = 1000; id'], {
+      user: 'fio', timeout: 15000, maxBuffer: 4096,
+    }));
+    await record('reset-marker.txt', await vm.exec('/bin/sh', ['-ec',
+      'echo old > /tmp/briar-lmp-reset-marker'], {
+      user: 'root', timeout: 10000, maxBuffer: 4096,
+    }));
+    await vm.stop();
+    vm = undefined;
+    vm = await start();
+    await record('fresh-boot.txt', await vm.exec('/bin/sh', ['-ec',
+      'test ! -e /tmp/briar-lmp-reset-marker; test "$(cat /proc/1/comm)" = systemd; systemctl is-system-running --wait; test "$(systemctl --failed --no-legend --no-pager | wc -l)" -eq 0; echo FRESH_LMP_BOOT_PASS'], {
+      user: 'root', timeout: 60000, maxBuffer: 8192,
+    }), 'FRESH_LMP_BOOT_PASS');
+  } finally {
+    // Stop the guest even if writing diagnostics fails.
+    try { await vm?.stop(); }
+    finally {
+      boot.push(decoder.decode());
+      await fs.writeFile(path.join(resultDir, 'guest-boot.log'), boot.join(''));
+    }
+  }
+  const after = await imageSha256(image);
+  if (after !== before) throw new Error('Base image changed during acceptance');
+  await fs.writeFile(path.join(resultDir, 'acceptance.json'), JSON.stringify({
+    result: 'pass', image: path.basename(image), sha256: after,
+    requiredSdk: '0.3.0-261202-b033dc7',
+    verifiedSdkNodeEntrySha256: sdkNodeSha256,
+    sdkVerification: 'entry hash checked by CLI; caller must verify archive and remaining extracted runtime',
+    network: false, mounts: [],
+    reset: 'new kernel instance, not browser Reset acceptance',
+  }, null, 2) + '\n');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const [entry, image, expectedHash, resultDir, ...extra] = process.argv.slice(2);
+  if (!entry || !image || !expectedHash || !resultDir || extra.length)
+    throw new Error('Usage: node test-guest.mjs VERIFIED_SDK_NODE_ENTRY IMAGE EXPECTED_SHA256 NEW_RESULT_DIR');
+  // Also retain the outer service's independent five-minute deadline.
+  const deadline = setTimeout(() => {
+    console.error('Native acceptance exceeded 240 seconds');
+    process.exit(124);
+  }, 240000);
+  try {
+    const sdkNodeSha256 = await imageSha256(entry);
+    if (sdkNodeSha256 !== SDK_NODE_SHA256) throw new Error('SDK Node entry SHA256 mismatch');
+    const {createKernel} = await import(pathToFileURL(path.resolve(entry)));
+    await acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256});
+    console.log('LMP_NATIVE_ACCEPTANCE_PASS');
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  } finally { clearTimeout(deadline); }
+}

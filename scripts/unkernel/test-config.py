@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Pure saved-output tests, no BitBake or SDK. Assisted-by: Briar.
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location('check_config', Path(__file__).with_name('check-config.py'))
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+
+
+class ConfigTests(unittest.TestCase):
+    def virtual(self):
+        return {'MACHINE': 'unkernel-lmp', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
+                'VIRTUAL-RUNTIME_init_manager': 'systemd',
+                'PREFERRED_PROVIDER_virtual/kernel': 'linux-dummy',
+                'SERIAL_CONSOLES': '', 'USE_VT': '0', 'MACHINE_FEATURES': '',
+                'IMAGE_FSTYPES': 'ext4     ', 'DISTRO_FEATURES': 'pam systemd',
+                'IMAGE_CLASSES': 'image_types dd-unkernel-image',
+                'IMAGE_INSTALL': 'base-files dd-unkernel-runtime',
+                'MACHINE_ESSENTIAL_EXTRA_RDEPENDS': ' dd-unkernel-runtime'}
+
+    def test_virtual(self):
+        guard.check_virtual(self.virtual())
+
+    def test_each_required_setting(self):
+        for key in self.virtual():
+            with self.subTest(key=key):
+                values = self.virtual()
+                del values[key]
+                with self.assertRaises(ValueError):
+                    guard.check_virtual(values)
+
+    def test_late_wic_is_rejected(self):
+        values = self.virtual()
+        values['IMAGE_FSTYPES'] += ' wic wic.gz wic.bmap'
+        with self.assertRaises(ValueError):
+            guard.check_virtual(values)
+
+    def test_parser_never_evaluates_shell(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'environment'
+            source.write_text('# metadata\nLMP_USER="$(false)"\nSERIAL_CONSOLES=""\n'
+                              'PREFERRED_PROVIDER_virtual/kernel="linux-dummy"\n')
+            values = guard.load_environment(source)
+            self.assertEqual(values['LMP_USER'], '$(false)')
+            self.assertEqual(values['SERIAL_CONSOLES'], '')
+            self.assertEqual(values['PREFERRED_PROVIDER_virtual/kernel'], 'linux-dummy')
+            source.write_text('MACHINE="a"\nMACHINE="b"\n')
+            with self.assertRaises(ValueError):
+                guard.load_environment(source)
+
+    def test_regression(self):
+        original = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',
+                    'IMAGE_FSTYPES': 'wic wic.gz wic.bmap', 'IMAGE_CLASSES': 'image_types'}
+        guard.check_regression(original.copy(), original)
+        for key in guard.REGRESSION_KEYS:
+            with self.subTest(key=key):
+                changed = original.copy()
+                changed[key] = 'changed'
+                with self.assertRaises(ValueError):
+                    guard.check_regression(changed, original)
+
+    def test_equal_but_leaked_configuration_is_rejected(self):
+        values = {'MACHINE': 'physical', 'DISTRO': 'lmp-base', 'IMAGE_INSTALL': 'dd-unkernel-runtime'}
+        with self.assertRaises(ValueError):
+            guard.check_regression(values, values.copy())
+
+
+if __name__ == '__main__':
+    unittest.main()

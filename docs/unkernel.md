@@ -8,8 +8,25 @@ The selected integration baseline is Scarthgap: meta-lmp
 `d176612d7fc811bb8f511fcaa06dc617513c0eb5`, OE-core
 `7a59dc5ee6edd9596e87c2fbcd1f2594c06b3d1b`, BitBake
 `139f61fe9eec221745184a14b3618d2dfa650b91`. The generic Wrynose systemd proof
-is separate. Do not claim this new target works until its own build and boot
-checks pass. No layer compatibility string has been broadened.
+is separate. No layer compatibility string has been broadened.
+
+## Validation status
+
+The isolated candidate at `87df5197051b9cff423fb43327009cf1fb269c55`
+built with the real `lmp-base` distro on 7 December 2026: all 3373 tasks
+succeeded, with 3359 reused. Its 102010880-byte ext4 image has SHA256
+`83153ce5426247b1905ddff7fba35c6ba48efa33e8ad91b8976911182661d248`.
+This was a cache-assisted build from frozen metadata exports and rendered
+configuration, **not yet proof of the kas command below or a clean-cache build**.
+
+That exact image booted natively with systemd255.21 as PID1, a healthy
+multi-user system, standard fio UID/GID1000 SDK execution, runtime/tty/console
+readiness and successful NNP/PrivateTmp/ProtectSystem checks. A second native
+kernel instance had no old temporary marker and booted healthy. The private
+in-app browser also booted it and executed commands as fio; browser Reset
+acceptance and Brave-specific acceptance remain pending. Only the pids cgroup
+controller was exposed. These results validate that candidate/image, not every
+future edit, a physical device or a complete Foundries product.
 
 ## Integration
 
@@ -22,6 +39,11 @@ image-marker class; existing physical targets do not select these changes.
 The machine removes the `wic`, `wic.gz` and `wic.bmap` formats that `lmp-base`
 adds later: unkernel consumes ext4 directly, without a partitioned disk or WKS
 layout. This does not change the LmP userspace or physical-target image formats.
+It also marks OE's default `rtc qemu-usermode` machine-feature backfill as
+considered: those features do not describe the unkernel runtime. An empty
+`MACHINE_FEATURES` assignment alone did not prevent that late backfill in
+attempt08. This correction still needs a new resolved-config/build/boot proof;
+the earlier image's successful boot does not validate this changed metadata.
 
 The dedicated minimal test image uses the actual `lmp-base` distro and requires
 PAM/systemd. It does not derive from `lmp-base-console-image`, which
@@ -40,13 +62,51 @@ Pinned SDK: `0.3.0-261202-b033dc7`; archive SHA256
 The external SDK is not fetched into a guest recipe or baked into this rootfs.
 No guest networking, host mounts/devices or persistent guest identity.
 
-Required acceptance: exact image hash, `/etc/os-release` identifies lmp-base,
+Required acceptance for each integration candidate: exact image hash, `/etc/os-release` identifies lmp-base,
 systemd is actual PID1, boot reaches running/multi-user with no failed units,
 both unkernel services active, console/SDK execution, selected sandbox controls
 and a fresh boot after Reset. Record actual kernel/controller limitations.
 Do not mask failed services or relax security to pass. The one-CPU generic proof
 exposed only the pids controller; CPU/memory cgroups, BPF firewalling, SMP,
 snapshots, Docker and OSTree/OTA need separate evidence.
+
+### Portable native acceptance
+
+The runner and guest checks live in `scripts/unkernel/`. Host-only unit tests
+do not import the SDK or boot a guest:
+
+```sh
+node --test scripts/unkernel/test-runner.mjs
+python3 scripts/unkernel/test-config.py
+sh -n scripts/unkernel/guest-proof.sh
+```
+
+Native guest execution belongs on ai-tools, inside the existing unprivileged,
+no-host-mount, no-guest-network test service (at most five minutes, two CPUs,
+3GiB). Do not run these guest tests on the developer laptop. Obtain the pinned
+SDK archive through its licensed distribution, verify the SHA256 above before
+extracting into a fresh private directory and retain provenance of the extracted
+runtime. The CLI rejects a changed `node.mjs` before importing it (pinned entry
+SHA256 `bcea031a6a4d59de33282f7ffa849d9727438c6fd99e9c2a163d7242f3c5ba83`).
+That entry check does not attest adjacent modules/WASM: archive verification and
+trusted extraction of the complete runtime remain caller responsibilities.
+Use the verified archive's `package/dist/node.mjs` as SDK_NODE_ENTRY below.
+
+```sh
+node scripts/unkernel/test-guest.mjs "$SDK_NODE_ENTRY" "$IMAGE" \
+  "$EXPECTED_IMAGE_SHA256" "$NEW_RESULT_DIR"
+```
+
+The image hash must come from the selected build's receipt, not a hash silently
+computed from whichever image happens to be present. The parent of the result
+directory must exist; the result directory itself must not. The runner refuses
+overwriting old evidence and verifies the image before boot and after guest
+shutdown. It retains separate guest/fio/reset outputs and a boot log, writes
+`acceptance.json` only after successful shutdown and exits124 after240seconds.
+The outer service's independent deadline is still required. A fresh native
+kernel is not browser Reset evidence. Browser acceptance must separately prove
+boot, fio execution, a marker followed by Reset, marker absence and healthy boot
+on the same image/runtime. Never treat mocked unit tests as guest acceptance.
 
 ## Build configuration
 
@@ -55,6 +115,18 @@ From this repository on the approved builder, use:
 ```sh
 kas build kas/unkernel-lmp-base.yml
 ```
+
+For guarded preflight followed by that exact kas build command, use
+`sh scripts/unkernel/build.sh image "$NEW_RESULTS_DIRECTORY"` from an approved
+builder checkout. `preflight` instead of `image` stops after resolving/checking
+metadata. The results parent must exist and the new directory must not.
+`KAS_BUILD_DIR` may select a separate absolute build directory; kas and the
+collector must use the same value. Record the selected kas/tool dependency
+versions and package hashes. The infra validation selects kas4.8.2; its first
+execution and full dependency lock are still pending. No host package upgrade
+is required. Build configuration uses checkout-local download/sstate storage;
+record any explicit verified-cache overlay rather than silently treating cache
+reuse as a clean-cache build.
 
 All external repositories in that file use exact commits. The additional
 Dynamic Devices parent and distro layers retain the existing BSP's shared
@@ -68,14 +140,41 @@ its own downloads/sstate directories, one concurrent BitBake task, two parser
 workers and at most two compile workers. Native Clang compiles with one worker:
 concurrent LLVM table generators exceeded the 3 GiB builder limit. The complete
 standard LmP toolchain and LLVM targets remain unchanged, as do the memory and
-swap limits. Successful completion still needs validation. Scarthgap metadata is not assumed
+swap limits. The portable kas path still needs validation. Scarthgap metadata is not assumed
 to reuse Wrynose sstate. This command is a configuration interface,
 not evidence that the remote build has passed.
 
+Before a new image build, retain the actual `bitbake -e dd-unkernel-lmp-image`
+output and validate it without sourcing/evaluating shell content:
+
+```sh
+python3 scripts/unkernel/check-config.py "$RESOLVED_ENVIRONMENT"
+```
+
+The guard checks machine/distro, linux-dummy, PAM/systemd, standard fio identity,
+console/VT configuration, empty resolved machine features, ext4-only formats and
+the selected runtime/image class. It rejects late WIC/backfill drift rather than
+assuming source assignments are the final metadata. It does not prove account
+password policy or runtime behaviour; guest acceptance remains required.
+For existing-machine regressions, save environments with the same pins,
+configuration and recipe first at the pre-unkernel BSP and then at the candidate:
+
+```sh
+python3 scripts/unkernel/check-config.py "$CANDIDATE_ENV" --baseline "$BASELINE_ENV"
+```
+
+The comparison requires the same existing physical machine and distro, compares
+the declared machine/image/runtime settings including unset-versus-empty values,
+and rejects leaked unkernel settings. It is metadata regression evidence only,
+not a physical-hardware or complete-package/task-graph equivalence claim.
+
 Yocto tasks run on the approved ai-tools executor, not the developer laptop.
-Pinned build configuration and exact results are being prepared in the owning
-`infra/experiments/unkernel-briar` experiment; this candidate is not yet validated
-or published. The existing public desktop and standalone proof are unchanged.
+Build, boot and publication evidence is kept in the owning
+`infra/experiments/unkernel-briar` experiment. The portable kas path, clean-cache
+build and existing-machine metadata regression checks remain acceptance gaps;
+the earlier image proof does not close them. No bit-for-bit reproducibility
+claim is made: timestamps, UUIDs and task signatures require comparison.
+The existing public desktop and standalone proof are unchanged.
 
 ## Source attribution
 

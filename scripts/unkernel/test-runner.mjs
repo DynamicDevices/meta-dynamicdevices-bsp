@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+// Host-only runner unit tests: no SDK import, guest or Yocto execution.
+// Assisted-by: Briar.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {acceptance, imageSha256} from './test-guest.mjs';
+
+async function fixture(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'unkernel-runner-'));
+  t.after(() => fs.rm(dir, {recursive: true, force: true}));
+  const image = path.join(dir, 'fixture.ext4');
+  await fs.writeFile(image, 'mock image, never booted');
+  return {image, expectedHash: await imageSha256(image), resultDir: path.join(dir, 'results')};
+}
+
+function mockKernel({failAt = -1, mutate, omitMarkers = false, failStop = false} = {}) {
+  const state = {starts: 0, stops: 0, calls: []};
+  return {state, createKernel: async options => {
+    state.starts++;
+    assert.equal(options.net, false);
+    assert.deepEqual(options.mounts, []);
+    assert.equal(options.cpus, 1);
+    assert.equal(options.memoryMiB, 1024);
+    return {
+      exec: async (file, args, settings) => {
+        state.calls.push({file, args, settings});
+        if (mutate) await mutate();
+        return {exitCode: state.calls.length === failAt ? 1 : 0,
+          stdout: omitMarkers ? '' : 'LMP_SYSTEMD_PROOF_PASS\nFRESH_LMP_BOOT_PASS\n', stderr: ''};
+      },
+      stop: async () => {
+        state.stops++;
+        if (failStop) throw new Error('Mock shutdown failed');
+      },
+    };
+  }};
+}
+
+test('success binds image, fio identity, isolation and fresh kernel', async t => {
+  const input = await fixture(t);
+  const mock = mockKernel();
+  await acceptance({...input, createKernel: mock.createKernel});
+  assert.equal(mock.state.starts, 2);
+  assert.equal(mock.state.stops, 2);
+  assert.equal(mock.state.calls[1].settings.user, 'fio');
+  assert.match(mock.state.calls[1].args[1], /id -g/);
+  assert.match(mock.state.calls[3].args[1], /test ! -e/);
+  const receipt = JSON.parse(await fs.readFile(path.join(input.resultDir, 'acceptance.json')));
+  assert.equal(receipt.sha256, input.expectedHash);
+});
+
+test('wrong image hash prevents kernel creation', async t => {
+  const input = await fixture(t);
+  const mock = mockKernel();
+  await assert.rejects(acceptance({...input, expectedHash: '0'.repeat(64), createKernel: mock.createKernel}), /mismatch/);
+  assert.equal(mock.state.starts, 0);
+});
+
+for (const failAt of [1, 2, 3, 4]) {
+  test(`failed guest phase ${failAt} stops the kernel and never writes a pass`, async t => {
+    const input = await fixture(t);
+    const mock = mockKernel({failAt});
+    await assert.rejects(acceptance({...input, createKernel: mock.createKernel}), /Guest check failed/);
+    assert.equal(mock.state.stops, mock.state.starts);
+    await assert.rejects(fs.access(path.join(input.resultDir, 'acceptance.json')));
+  });
+}
+
+test('changed base image cannot pass acceptance', async t => {
+  const input = await fixture(t);
+  const mock = mockKernel({mutate: () => fs.writeFile(input.image, 'changed')});
+  await assert.rejects(acceptance({...input, createKernel: mock.createKernel}), /Base image changed/);
+  assert.equal(mock.state.stops, 2);
+});
+
+test('existing result directory is not overwritten', async t => {
+  const input = await fixture(t);
+  await fs.mkdir(input.resultDir);
+  const mock = mockKernel();
+  await assert.rejects(acceptance({...input, createKernel: mock.createKernel}), /EEXIST/);
+  assert.equal(mock.state.starts, 0);
+});
+
+test('zero exit without proof marker is not a pass', async t => {
+  const input = await fixture(t);
+  const mock = mockKernel({omitMarkers: true});
+  await assert.rejects(acceptance({...input, createKernel: mock.createKernel}), /Guest check failed/);
+  assert.equal(mock.state.stops, 1);
+  await assert.rejects(fs.access(path.join(input.resultDir, 'acceptance.json')));
+});
+
+test('shutdown failure cannot leave a pass receipt', async t => {
+  const input = await fixture(t);
+  const mock = mockKernel({failStop: true});
+  await assert.rejects(acceptance({...input, createKernel: mock.createKernel}), /shutdown failed/);
+  await assert.rejects(fs.access(path.join(input.resultDir, 'acceptance.json')));
+});
