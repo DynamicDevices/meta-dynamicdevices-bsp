@@ -13,10 +13,11 @@ REQUIRED_DISTRO_FEATURES = "systemd"
 SYSTEMD_SERVICE:${PN} = "unkernel-runtime.service unkernel-tty.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
-# SDK callers may select this disposable user. Keep its password locked and do
-# not add passwordless sudo; tests explicitly request root inside the guest.
+# Use the distro's standard LmP identity and static UID/GID tables, not an
+# unkernel-specific account. Keep password login locked in this private proof;
+# SDK execution explicitly selects LMP_USER or root and needs no password.
 USERADD_PACKAGES = "${PN}"
-USERADD_PARAM:${PN} = "--create-home --shell /bin/sh --user-group user"
+USERADD_PARAM:${PN} = "--create-home --shell /bin/sh --user-group ${LMP_USER}"
 
 do_install() {
     install -d ${D}${systemd_system_unitdir} ${D}${nonarch_libdir}

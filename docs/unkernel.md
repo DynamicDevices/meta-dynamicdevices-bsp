@@ -24,10 +24,11 @@ The dedicated minimal test image uses the actual `lmp-base` distro and requires
 PAM/systemd. It does not derive from `lmp-base-console-image`, which
 unconditionally adds Docker and OTA utilities. Nothing here proves those
 components or changes the existing factory/product images. Distro security
-flags and features remain intact. The SDK's synthetic `user` account is locked;
-no passwordless sudo is installed. Guest tests explicitly select root.
-The machine adds static UID/GID 1001 for this account, preserving LmP's
-static-ID enforcement and its existing fio account at 1000.
+flags and features remain intact. The guest uses `${LMP_USER}` (normally `fio`)
+and the distro's existing static UID/GID 1000 tables; no synthetic SDK user or
+extra ID tables are added. Password login stays locked for this private proof,
+and no passwordless sudo is installed. SDK callers explicitly select `fio` or
+root; this does not assert full product login/provisioning equivalence.
 
 ## Runtime and acceptance
 
