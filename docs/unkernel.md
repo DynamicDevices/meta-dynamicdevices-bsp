@@ -19,6 +19,9 @@ WebAssembly kernel, kwbox and `/usr/lib/kw`. Build only the ext4 rootfs, labelle
 `kwroot`, and start runtime setup and SDK transport with native systemd units.
 There is no SysV post-install script or added inittab. The machine selects its
 image-marker class; existing physical targets do not select these changes.
+The machine removes the `wic`, `wic.gz` and `wic.bmap` formats that `lmp-base`
+adds later: unkernel consumes ext4 directly, without a partitioned disk or WKS
+layout. This does not change the LmP userspace or physical-target image formats.
 
 The dedicated minimal test image uses the actual `lmp-base` distro and requires
 PAM/systemd. It does not derive from `lmp-base-console-image`, which
