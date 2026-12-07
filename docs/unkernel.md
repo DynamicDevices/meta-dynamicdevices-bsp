@@ -26,6 +26,8 @@ unconditionally adds Docker and OTA utilities. Nothing here proves those
 components or changes the existing factory/product images. Distro security
 flags and features remain intact. The SDK's synthetic `user` account is locked;
 no passwordless sudo is installed. Guest tests explicitly select root.
+The machine adds static UID/GID 1001 for this account, preserving LmP's
+static-ID enforcement and its existing fio account at 1000.
 
 ## Runtime and acceptance
 
