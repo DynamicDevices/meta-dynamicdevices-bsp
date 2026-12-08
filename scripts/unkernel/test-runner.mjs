@@ -6,10 +6,26 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {execFile} from 'node:child_process';
+import {execFile, spawnSync} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {acceptance, imageSha256} from './test-guest.mjs';
+
+test('minimal guest shadow check accepts only one locked fio entry without leaking fields', async () => {
+  const proof = await fs.readFile(new URL('./guest-proof.sh', import.meta.url), 'utf8');
+  const program = proof.match(/if awk -F: '([^']+)' \/etc\/shadow; then/)[1];
+  for (const [input, pass] of [
+    ['fio:!:1000:\n', true], ['fio:*:1000:\n', true],
+    ['fio:!synthetic:1000:\n', true], ['fio::1000:\n', false],
+    ['fio:synthetic:1000:\n', false], ['root:!:0:\n', false],
+    ['fio:!:1000:\nfio:!:1000:\n', false],
+  ]) {
+    const result = spawnSync('awk', ['-F:', program], {input, encoding: 'utf8'});
+    assert.equal(result.status, pass ? 0 : 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, '');
+  }
+});
 
 async function fixture(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'unkernel-runner-'));
