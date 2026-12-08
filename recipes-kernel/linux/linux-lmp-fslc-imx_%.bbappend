@@ -9,6 +9,17 @@ inherit jaguar-screen-graphics
 do_configure[prefuncs] += "jaguar_screen_graphics_header"
 SRC_URI:append = "${@bb.utils.contains('MACHINE_FEATURES', 'tas2555', ' file://tas2555-driver.cfg', '', d)}"
 
+# Remote USB audio is a Screen capability in both production and development.
+# Build it in so minimal images do not depend on optional kernel-module packages.
+SRC_URI:append:imx8mm-jaguar-screen = " file://imx8mm-jaguar-screen/usbip-audio.cfg"
+
+do_compile:prepend:imx8mm-jaguar-screen() {
+    for symbol in CONFIG_USBIP_CORE CONFIG_USBIP_VHCI_HCD CONFIG_SND_USB_AUDIO; do
+        grep -qx "$symbol=y" ${B}/.config || \
+            bbfatal "Screen remote USB audio requires $symbol=y"
+    done
+}
+
 # Mesa/Etnaviv userspace cannot accelerate through the proprietary Galcore
 # driver. Bind Etnaviv at boot, rather than leaving it modular behind Galcore.
 # Scope both the fragment and final-config gate to the selected Screen backend.
