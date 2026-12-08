@@ -12,6 +12,29 @@ is separate. No layer compatibility string has been broadened.
 
 ## Validation status
 
+The actual guarded kas4.8.2 build at image-metadata revision
+`58daf3546fbfd38ff5ef9cf99f5739f70bc1337d` completed on 7 December 2026:
+3373 tasks succeeded, 2086 reused, one warning. Its 87969792-byte ext4 image
+has SHA256 `162f5ebc43e8eabb42247c09a7fa39f11c80fd2925aadda14c3f2cc4a6214b88`.
+This was cache-assisted, not clean-cache acceptance.
+
+On 8 December that image passed real native acceptance with the tools at
+`8f18263942f28957c10a5628c42669b55659749c`: all 21 SDK/licence assets verified,
+systemd255.21 PID1, healthy multi-user services, locked fio password,
+fio UID/GID1000 SDK execution, runtime/tty/console and the selected
+NNP/PrivateTmp/ProtectSystem checks. A fresh second kernel discarded the old
+marker. Native acceptance completed in 44.343 seconds with guest networking
+disabled and no host mounts.
+
+The same image passed private in-app browser boot checks and fio execution.
+The actual Reset button discarded a fio-created marker; the new guest ran as
+fio and passed the boot/sandbox checks again. This is not Brave-specific
+acceptance. Only the pids guest cgroup controller was exposed; CPU/memory guest
+cgroups, Docker, SMP, BPF and factory/OTA remain unproved. Existing-machine
+metadata comparisons, clean-cache acceptance and final integration are pending.
+
+### Earlier prototype evidence
+
 The isolated candidate at `87df5197051b9cff423fb43327009cf1fb269c55`
 built with the real `lmp-base` distro on 7 December 2026: all 3373 tasks
 succeeded, with 3359 reused. Its 102010880-byte ext4 image has SHA256
@@ -47,8 +70,8 @@ attempt08. A real kas4.8.2 preflight from a fresh independent checkout at
 features along with ext4-only outputs, fio, systemd and the console settings.
 The saved environment SHA256 is
 `3e650240635a09d8434bf0ca29fb4d94aaf19091d81590af3ef77504c1a5a9e5`.
-The correction still needs new image-build/boot proof; the earlier image's
-successful boot does not validate changed metadata.
+The kas image and boot results above validate this correction; the earlier
+prototype alone did not validate the changed metadata.
 
 The dedicated minimal test image uses the actual `lmp-base` distro and requires
 PAM/systemd. It does not derive from `lmp-base-console-image`, which
@@ -207,7 +230,8 @@ its own downloads/sstate directories, one concurrent BitBake task, two parser
 workers and at most two compile workers. Native Clang compiles with one worker:
 concurrent LLVM table generators exceeded the 3 GiB builder limit. The complete
 standard LmP toolchain and LLVM targets remain unchanged, as do the memory and
-swap limits. The portable kas path still needs validation. Scarthgap metadata is not assumed
+swap limits. The portable kas path has cache-assisted build/boot validation,
+not clean-cache acceptance. Scarthgap metadata is not assumed
 to reuse Wrynose sstate. This command is a configuration interface,
 not evidence that the remote build has passed.
 
@@ -242,8 +266,11 @@ Using the candidate's pinned manifest for both comparisons, run each environment
 capture serially, with separate absolute build directories and new output paths:
 
 ```sh
-KAS_BUILD_DIR="$BASELINE_BUILD" kas shell "kas/unkernel-lmp-base.yml:$BASELINE_OVERRIDE" -c 'bitbake -e core-image-minimal' > "$BASELINE_ENV"
-KAS_BUILD_DIR="$CANDIDATE_BUILD" kas shell "kas/unkernel-lmp-base.yml:$CANDIDATE_OVERRIDE" -c 'bitbake -e core-image-minimal' > "$CANDIDATE_ENV"
+# Both concatenated configs must be outside version control (or in the same
+# repository). Refuse overwriting a prior manifest/evidence file.
+(set -C; cat kas/unkernel-lmp-base.yml > "$REGRESSION_MANIFEST")
+KAS_BUILD_DIR="$BASELINE_BUILD" kas shell "$REGRESSION_MANIFEST:$BASELINE_OVERRIDE" -c 'bitbake -e core-image-minimal' > "$BASELINE_ENV"
+KAS_BUILD_DIR="$CANDIDATE_BUILD" kas shell "$REGRESSION_MANIFEST:$CANDIDATE_OVERRIDE" -c 'bitbake -e core-image-minimal' > "$CANDIDATE_ENV"
 python3 scripts/unkernel/check-config.py "$CANDIDATE_ENV" --baseline "$BASELINE_ENV"
 ```
 
@@ -259,9 +286,9 @@ not a physical-hardware or complete-package/task-graph equivalence claim.
 
 Yocto tasks run on the approved ai-tools executor, not the developer laptop.
 Build, boot and publication evidence is kept in the owning
-`infra/experiments/unkernel-briar` experiment. The portable kas path, clean-cache
-build and existing-machine metadata regression checks remain acceptance gaps;
-the earlier image proof does not close them. No bit-for-bit reproducibility
+`infra/experiments/unkernel-briar` experiment. The clean-cache build and
+existing-machine metadata regression checks remain acceptance gaps;
+the cache-assisted image proof does not close them. No bit-for-bit reproducibility
 claim is made: timestamps, UUIDs and task signatures require comparison.
 The existing public desktop and standalone proof are unchanged.
 
