@@ -34,6 +34,18 @@ else:
 
 
 class BuildWrapperTests(unittest.TestCase):
+    def test_native_compiler_memory_flags_are_recipe_scoped(self):
+        manifest = RUNNER.parents[2] / 'kas/unkernel-lmp-base.yml'
+        text = manifest.read_text()
+        self.assertIn('PARALLEL_MAKE:pn-clang-native = "-j 1"', text)
+        self.assertIn('CXXFLAGS:remove:pn-clang-native = "-pipe"', text)
+        self.assertIn('CXXFLAGS:append:pn-clang-native = " --param=ggc-min-expand=10 --param=ggc-min-heapsize=32768"', text)
+        # Never apply the GCC-specific memory parameters to target CXXFLAGS.
+        parameter_lines = [line.strip() for line in text.splitlines()
+                           if '--param=' in line]
+        self.assertEqual(len(parameter_lines), 1)
+        self.assertTrue(parameter_lines[0].startswith('CXXFLAGS:append:pn-clang-native ='))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

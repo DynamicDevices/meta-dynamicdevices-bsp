@@ -112,6 +112,11 @@ local_conf_header:
     BB_NUMBER_PARSE_THREADS = "2"
     PARALLEL_MAKE = "-j 2"
     PARALLEL_MAKE:pn-clang-native = "-j 1"
+    # Keep GCC's host-side clang compilation within small builder memory limits.
+    # Do not overlap cc1plus with the assembler; collect compiler memory sooner.
+    # These settings do not change target optimization or compiler features.
+    CXXFLAGS:remove:pn-clang-native = "-pipe"
+    CXXFLAGS:append:pn-clang-native = " --param=ggc-min-expand=10 --param=ggc-min-heapsize=32768"
     PACKAGE_CLASSES = "package_rpm"
     INHERIT += "rm_work"
     DL_DIR = "${TOPDIR}/../downloads"
