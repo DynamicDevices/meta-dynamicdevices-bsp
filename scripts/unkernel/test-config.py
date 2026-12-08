@@ -52,6 +52,28 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guard.load_environment(source)
 
+    def test_parser_reads_exported_compiler_flags_as_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'environment'
+            flags = '-O2 --param=ggc-min-expand=10 --param=ggc-min-heapsize=32768'
+            source.write_text(f'export CXXFLAGS="{flags}"\nPN="clang-native"\n'
+                              'export CFLAGS="$(false)"\n')
+            values = guard.load_environment(source)
+            self.assertEqual(values['CXXFLAGS'], flags)
+            self.assertEqual(values['PN'], 'clang-native')
+            self.assertEqual(values['CFLAGS'], '$(false)')
+
+    def test_parser_rejects_mixed_exported_duplicate_assignments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'environment'
+            for first, second in [('export ', ''), ('', 'export '),
+                                  ('export ', 'export ')]:
+                with self.subTest(first=first, second=second):
+                    source.write_text(f'{first}CXXFLAGS="-O2"\n'
+                                      f'{second}CXXFLAGS="-O0"\n')
+                    with self.assertRaisesRegex(ValueError, 'Duplicate'):
+                        guard.load_environment(source)
+
     def test_regression(self):
         original = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',
                     'IMAGE_FSTYPES': 'wic wic.gz wic.bmap', 'IMAGE_CLASSES': 'image_types',

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import re
 
-ASSIGNMENT = re.compile(r'^([^\s=]+)="(.*)"$')
+ASSIGNMENT = re.compile(r'^(?:export )?([^\s=]+)="(.*)"$')
 REGRESSION_KEYS = (
     'MACHINE', 'DISTRO', 'MACHINE_FEATURES', 'SERIAL_CONSOLES', 'USE_VT',
     'PREFERRED_PROVIDER_virtual/kernel', 'IMAGE_FSTYPES', 'IMAGE_CLASSES',
