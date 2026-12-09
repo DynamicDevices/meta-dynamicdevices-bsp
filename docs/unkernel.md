@@ -12,6 +12,34 @@ is separate. No layer compatibility string has been broadened.
 
 ## Validation status
 
+On 9 December 2026 the clean-origin kas03→kas06 run completed at image-metadata
+revision `4ebd56a9375c339fc2c7b03acb6d14aa8f2eea85`: all3373 tasks succeeded,
+1046 not rerun. The 87969792-byte ext4 image has SHA256
+`e905b02ac7c3c4fb6e9964672bae35e402a87c7afcdf8e4261051d9b7932a28a`.
+Task-private downloads/sstate were preserved across bounded resumed attempts;
+this started from empty caches, but was not a fresh empty-cache single attempt.
+Six warnings were recorded: one empty yocto-bsp recipe pattern and five DocBook
+primary-download failures followed by successful mirror fallback/tasks.
+
+That exact image passed native acceptance in30.721seconds with all21 pinned
+SDK/licence assets verified and an unchanged image hash before/after.
+It also passed private in-app browser acceptance: systemd255.21 PID1,
+healthy services, locked fio password, fio UID/GID1000 SDK execution, selected
+NNP/PrivateTmp/ProtectSystem checks and only guest loopback. Actual browser
+Reset discarded a fio-created temporary marker; the new guest passed those
+checks again. No Brave-specific acceptance is claimed.
+
+Recipe-only metadata comparisons against baseline
+`82c69bccc019ad5aa9cdd7b33efdf1395180c4a4` passed for
+`imx8mm-jaguar-dt510` and `imx8mm-jaguar-sentai` at the same candidate and
+dependency pins. Declared machine/distro/image/runtime settings matched;
+no physical image build, factory keys or hardware access were used.
+Guest CPU/memory cgroups, Docker, SMP, BPF and factory/OTA remain unproved.
+Only the pids guest cgroup controller was exposed. Final review/CI and
+protected integration remain required; no reproducibility claim is made.
+
+### Earlier cache-assisted evidence
+
 The actual guarded kas4.8.2 build at image-metadata revision
 `58daf3546fbfd38ff5ef9cf99f5739f70bc1337d` completed on 7 December 2026:
 3373 tasks succeeded, 2086 reused, one warning. Its 87969792-byte ext4 image
@@ -269,14 +297,27 @@ capture serially, with separate absolute build directories and new output paths:
 # Both concatenated configs must be outside version control (or in the same
 # repository). Refuse overwriting a prior manifest/evidence file.
 (set -C; cat kas/unkernel-lmp-base.yml > "$REGRESSION_MANIFEST")
-KAS_BUILD_DIR="$BASELINE_BUILD" kas shell "$REGRESSION_MANIFEST:$BASELINE_OVERRIDE" -c 'bitbake -e core-image-minimal' > "$BASELINE_ENV"
-KAS_BUILD_DIR="$CANDIDATE_BUILD" kas shell "$REGRESSION_MANIFEST:$CANDIDATE_OVERRIDE" -c 'bitbake -e core-image-minimal' > "$CANDIDATE_ENV"
+KAS_BUILD_DIR="$BASELINE_BUILD" kas shell "$REGRESSION_MANIFEST:$BASELINE_OVERRIDE" -c 'bitbake -e -b "/openembedded-core/meta/recipes-core/images/core-image-minimal[.]bb$"' > "$BASELINE_ENV"
+KAS_BUILD_DIR="$CANDIDATE_BUILD" kas shell "$REGRESSION_MANIFEST:$CANDIDATE_OVERRIDE" -c 'bitbake -e -b "/openembedded-core/meta/recipes-core/images/core-image-minimal[.]bb$"' > "$CANDIDATE_ENV"
 python3 scripts/unkernel/check-config.py "$CANDIDATE_ENV" --baseline "$BASELINE_ENV"
 ```
 
 Stop if either capture fails; never compare its partial output as acceptance.
 Do not overlap these captures with builds sharing mutable checkouts. These are
 metadata-only operations: no physical image build, factory access or device test.
+
+Use `-e -b` only for this environment capture, never for image building: it
+loads the selected machine, distro, recipe and applicable appends without
+constructing the whole dependency graph. Named-target `bitbake -e
+core-image-minimal` also parses unrelated manufacturing recipes. On the pinned
+baseline those may fail for absent factory signing keys; the existing DD
+warning override and LmP fatal helper also share a Python function name. Do not
+disable signing checks, fabricate keys or compare failed partial dumps to make
+that full parse pass. Recipe-only capture neither changes those controls nor
+proves that a full physical-image parse/build succeeds.
+The anchored buildfile expression selects only the pinned OE-core recipe,
+regardless of the kas shell's working directory; BitBake rejects zero or
+multiple matches.
 
 The comparison requires the same existing physical machine and distro, compares
 the declared machine/image/runtime settings including unset-versus-empty values,
@@ -286,9 +327,9 @@ not a physical-hardware or complete-package/task-graph equivalence claim.
 
 Yocto tasks run on the approved ai-tools executor, not the developer laptop.
 Build, boot and publication evidence is kept in the owning
-`infra/experiments/unkernel-briar` experiment. The clean-cache build and
-existing-machine metadata regression checks remain acceptance gaps;
-the cache-assisted image proof does not close them. No bit-for-bit reproducibility
+`infra/experiments/unkernel-briar` experiment. The current clean-origin resumed
+build and existing-machine recipe-only comparisons are described above;
+the earlier cache-assisted image alone does not close those gates. No bit-for-bit reproducibility
 claim is made: timestamps, UUIDs and task signatures require comparison.
 The existing public desktop and standalone proof are unchanged.
 
