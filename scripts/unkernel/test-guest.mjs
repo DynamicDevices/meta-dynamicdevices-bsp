@@ -44,7 +44,7 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
     }));
     await record('reset-marker.txt', await vm.exec('/bin/sh', ['-ec',
       'echo old > /tmp/briar-lmp-reset-marker'], {
-      user: 'root', timeout: 10000, maxBuffer: 4096,
+      user: 'fio', timeout: 10000, maxBuffer: 4096,
     }));
     await vm.stop();
     if (vm.exited) await vm.exited;
@@ -55,6 +55,10 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
       user: 'root', timeout: 60000, maxBuffer: 65536,
       input: 'set -eu\ntest ! -e /tmp/briar-lmp-reset-marker\n' + input + '\nprintf "FRESH_LMP_BOOT_PASS\\n"\n',
     }), 'FRESH_LMP_BOOT_PASS');
+    await record('fresh-fio-exec.txt', await vm.exec('/bin/sh', ['-ec',
+      'test "$(id -u)" = 1000; test "$(id -g)" = 1000; test ! -e /tmp/briar-lmp-reset-marker; id'], {
+      user: 'fio', timeout: 15000, maxBuffer: 4096,
+    }));
   } finally {
     // Stop the guest even if writing diagnostics fails.
     try {

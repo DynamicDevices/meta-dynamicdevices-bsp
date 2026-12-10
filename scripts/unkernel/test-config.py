@@ -123,6 +123,44 @@ class ConfigTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('distinct files', result.stderr)
 
+    def test_cli_rejects_distinct_captures_of_the_same_source(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first, second = root / 'first.env', root / 'second.env'
+            for file in (first, second):
+                file.write_text('fixture, not an actual environment')
+            identity = {'sourceCommit': 'a' * 40, 'sourceTree': 'b' * 40,
+                        'clean': True, 'environmentSha256': hashlib.sha256(first.read_bytes()).hexdigest()}
+            baseline, candidate = root / 'baseline.json', root / 'candidate.json'
+            baseline.write_text(json.dumps(identity))
+            for update in ({}, {'sourceCommit': 'c' * 40}, {'sourceTree': 'd' * 40}):
+                candidate.write_text(json.dumps({**identity, **update}))
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name('check-config.py')),
+                    str(second), '--baseline', str(first), '--source-identity', str(candidate),
+                    '--baseline-source-identity', str(baseline)], capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('distinct source commits and trees', result.stderr)
+
+    def test_source_identity_must_bind_the_capture_and_be_clean(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env, source = root / 'env', root / 'source.json'
+            env.write_text('synthetic capture')
+            identity = {'sourceCommit': 'a' * 40, 'sourceTree': 'b' * 40,
+                        'clean': True, 'environmentSha256': hashlib.sha256(env.read_bytes()).hexdigest()}
+            source.write_text(json.dumps(identity))
+            self.assertEqual(guard.bound_identity(source, env), identity)
+            for change in ({'clean': False}, {'environmentSha256': '0' * 64}, {'sourceCommit': '0' * 40}):
+                source.write_text(json.dumps({**identity, **change}))
+                with self.assertRaises(ValueError):
+                    guard.bound_identity(source, env)
+            with self.assertRaises(ValueError):
+                guard.bound_identity(None, env)
+
     def test_equal_dumps_missing_any_required_key_are_rejected(self):
         complete = dict.fromkeys(guard.REGRESSION_KEYS, '')
         complete.update({'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',

@@ -123,7 +123,7 @@ yocto-lens runs in **GitHub Actions** on the public layer repos — not in `./sc
 
 | Repo | Workflow | Triggers |
 | --- | --- | --- |
-| `DynamicDevices/meta-dynamicdevices-bsp` | `.github/workflows/yocto-lens.yml` | Push/PR to `main` when `*.bb`, `*.bbappend`, `*.inc`, or `conf/**` change |
+| `DynamicDevices/meta-dynamicdevices-bsp` | `.github/workflows/yocto-lens.yml` | Every PR to `main` (no path filter). Pushes to `main` remain path-filtered: recipes, appends, includes, `.bbclass`, `conf/**`, patches and selected scripts, including `scripts/unkernel/**`, `kas/unkernel-lmp-base.yml` and `docs/unkernel.md`; see workflow for the complete list. |
 | `DynamicDevices/meta-dynamicdevices-distro` | `.github/workflows/yocto-lens.yml` | Same path filters on distro recipes |
 
 Each job checks out **BSP + distro**, downloads [yocto-lens v0.1.0](https://github.com/prashantdivate/yocto-lens/releases/tag/v0.1.0) (`linux-amd64`), runs `--no-tui --mode static --json --sarif`, and uploads JSON + SARIF as workflow artifacts.

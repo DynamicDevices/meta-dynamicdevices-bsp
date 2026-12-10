@@ -3,12 +3,16 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {createHash} from 'node:crypto';
 import {imageSha256} from './hash.mjs';
 import {SDK, sdkSourceFile, verifySdkPackage} from './sdk.mjs';
 export {SDK};
 
 // Test fixtures inject their own hash map; production CLI always uses SDK above.
-export async function preparePreview({sdkPackage, image, expectedHash, buildReceipt, destination, sdk = SDK}) {
+export async function preparePreview({sdkPackage, image, expectedHash, buildReceipt, destination,
+  sourceCheckout = fileURLToPath(new URL('../../', import.meta.url)), sdk = SDK}) {
   const sourceCommit = buildReceipt?.sourceCommit;
   if (buildReceipt?.schema !== 1 || buildReceipt.clean !== true ||
       buildReceipt.imageSha256 !== expectedHash || !/^[a-f0-9]{40}$/.test(buildReceipt.sourceTree || '') ||
@@ -16,6 +20,13 @@ export async function preparePreview({sdkPackage, image, expectedHash, buildRece
     throw new Error('A clean source-bound build receipt matching the image is required');
   if (!/^[a-f0-9]{64}$/.test(expectedHash || '') || !/^[a-f0-9]{40}$/.test(sourceCommit || '') || /^0{40}$/.test(sourceCommit))
     throw new Error('Expected image SHA256 and full source commit are required');
+  const {stdout} = await promisify(execFile)('python3', [
+    fileURLToPath(new URL('./source_identity.py', import.meta.url)), sourceCheckout,
+    '--expected', sourceCommit], {timeout: 60000, maxBuffer: 16384});
+  const source = JSON.parse(stdout);
+  if (source.sourceTree !== buildReceipt.sourceTree)
+    throw new Error('Build receipt source tree does not match the clean checkout');
+  const buildReceiptSha256 = createHash('sha256').update(JSON.stringify(buildReceipt)).digest('hex');
   const packageRoot = path.resolve(sdkPackage);
   await verifySdkPackage(packageRoot, sdk);
   if (await imageSha256(image) !== expectedHash) throw new Error('Image SHA256 mismatch');
@@ -39,7 +50,7 @@ export async function preparePreview({sdkPackage, image, expectedHash, buildRece
   for (const file of ['index.html', 'app.mjs'])
     await copy(fileURLToPath(new URL(`./preview/${file}`, import.meta.url)), file);
   await copy(fileURLToPath(new URL('./guest-proof.sh', import.meta.url)), 'guest-proof.sh');
-  const manifest = {schema: 1, sourceCommit, imageSha256: expectedHash,
+  const manifest = {schema: 1, sourceCommit, sourceTree: source.sourceTree, buildReceiptSha256, imageSha256: expectedHash,
     imageBytes: (await fs.stat(path.join(destination, 'dd-unkernel-lmp-image.ext4'))).size,
     sdkVersion: sdk.version, sdkArchiveSha256: sdk.archiveSha256, artifacts};
   // Written last; incomplete staging never produces a ready artifact manifest.

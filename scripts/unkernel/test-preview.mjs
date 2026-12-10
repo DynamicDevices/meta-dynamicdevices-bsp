@@ -8,11 +8,15 @@ import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {get} from 'node:http';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {preparePreview, SDK} from './prepare-preview.mjs';
 import {SDK_NODE_SHA256} from './test-guest.mjs';
 import {createPreviewServer} from './serve-preview.mjs';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
+const token = 'c'.repeat(64); // Synthetic fixture token only, never a deployment secret.
+const run = promisify(execFile);
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'unkernel-preview-'));
   t.after(() => fs.rm(root, {recursive: true, force: true}));
@@ -22,8 +26,18 @@ async function fixture(t) {
   for (const [file, contents] of Object.entries(files)) await fs.writeFile(path.join(sdkPackage, file), contents);
   const image = path.join(root, 'image.ext4');
   await fs.writeFile(image, 'fixture image');
-  return {sdkPackage, image, expectedHash: hash('fixture image'),
-    buildReceipt: {schema: 1, sourceCommit: 'a'.repeat(40), sourceTree: 'b'.repeat(40),
+  const sourceCheckout = path.join(root, 'source');
+  await fs.mkdir(sourceCheckout);
+  const git = (...args) => run(process.env.BRIAR_GIT || 'git', ['-C', sourceCheckout, ...args]);
+  await git('init', '--quiet');
+  await fs.writeFile(path.join(sourceCheckout, 'fixture'), 'fixture source');
+  await git('add', 'fixture');
+  await git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    'commit', process.env.BRIAR_GIT ? '-S' : '--no-gpg-sign', '--quiet', '-m', 'Synthetic source fixture');
+  const sourceCommit = (await git('rev-parse', 'HEAD')).stdout.trim();
+  const sourceTree = (await git('rev-parse', 'HEAD^{tree}')).stdout.trim();
+  return {sdkPackage, image, sourceCheckout, expectedHash: hash('fixture image'),
+    buildReceipt: {schema: 1, sourceCommit, sourceTree,
       clean: true, imageSha256: hash('fixture image')}, destination: path.join(root, 'web'),
     sdk: {version: SDK.version, archiveSha256: SDK.archiveSha256,
       files: Object.fromEntries(Object.entries(files).map(([name, text]) => [name, hash(text)]))}};
@@ -34,6 +48,8 @@ test('all staged assets and licence are hashed, identity written last', async t 
   const receipt = await preparePreview(input);
   assert.equal(receipt.imageSha256, input.expectedHash);
   assert.equal(receipt.sourceCommit, input.buildReceipt.sourceCommit);
+  assert.equal(receipt.sourceTree, input.buildReceipt.sourceTree);
+  assert.equal(receipt.buildReceiptSha256, hash(JSON.stringify(input.buildReceipt)));
   assert.equal(receipt.artifacts['sdk/web.mjs'], input.sdk.files['dist/web.mjs']);
   assert.equal(await fs.readFile(path.join(input.destination, 'sdk/LICENSE'), 'utf8'), 'fixture licence');
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(input.destination, 'artifact.json'))), receipt);
@@ -101,7 +117,7 @@ test('staging rejects placeholder commits and receipts for other images', async 
   const manifest = JSON.parse(await fs.readFile(file));
   manifest.sourceCommit = '0'.repeat(40);
   await fs.writeFile(file, JSON.stringify(manifest));
-  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk}), /invalid artifact manifest/);
+  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk, token}), /invalid artifact manifest/);
   const app = await fs.readFile(new URL('./preview/app.mjs', import.meta.url), 'utf8');
   assert.ok(app.includes('/^0{40}$/.test(data.sourceCommit)'));
 });
@@ -126,37 +142,51 @@ test('loopback server serves only verified artifacts with Range and isolation he
   const input = await fixture(t);
   await preparePreview(input);
   await fs.writeFile(path.join(input.destination, 'not-an-artifact'), 'private fixture');
-  const server = await createPreviewServer(input.destination, {sdk: input.sdk});
+  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk}), /token is required/);
+  const server = await createPreviewServer(input.destination, {sdk: input.sdk, token});
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
-    const root = await fetch(base + '/');
+    for (const resource of ['/', '/artifact.json', '/dd-unkernel-lmp-image.ext4', '/sdk/LICENSE']) {
+      assert.equal((await fetch(base + resource)).status, 401);
+      assert.equal((await fetch(base + resource, {method: 'HEAD'})).status, 401);
+      assert.equal((await fetch(base + resource, {headers: {Authorization: 'Bearer ' + 'd'.repeat(64)}})).status, 401);
+    }
+    const login = await fetch(base + '/?token=' + token, {redirect: 'manual'});
+    assert.equal(login.status, 303);
+    assert.equal(login.headers.get('location'), '/');
+    assert.match(login.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    assert.equal((await fetch(base + '/artifact.json', {headers: {Cookie: cookie}})).status, 200);
+    const request = (url, options = {}) => fetch(url, {...options,
+      headers: {Authorization: `Bearer ${token}`, ...options.headers}});
+    const root = await request(base + '/');
     assert.equal(root.status, 200);
     assert.equal(root.headers.get('cross-origin-opener-policy'), 'same-origin');
     assert.equal(root.headers.get('cross-origin-embedder-policy'), 'require-corp');
     assert.match(await root.text(), /LmP \+ systemd/);
     const image = base + '/dd-unkernel-lmp-image.ext4';
-    const head = await fetch(image, {method: 'HEAD'});
+    const head = await request(image, {method: 'HEAD'});
     assert.equal(head.status, 200);
     assert.equal(head.headers.get('content-length'), String('fixture image'.length));
     assert.equal(await head.text(), '');
-    const range = await fetch(image, {headers: {Range: 'bytes=0-3'}});
+    const range = await request(image, {headers: {Range: 'bytes=0-3'}});
     assert.equal(range.status, 206);
     assert.equal(range.headers.get('content-range'), 'bytes 0-3/13');
     assert.equal(await range.text(), 'fixt');
-    const suffix = await fetch(image, {headers: {Range: 'bytes=-5'}});
+    const suffix = await request(image, {headers: {Range: 'bytes=-5'}});
     assert.equal(suffix.status, 206);
     assert.equal(await suffix.text(), 'image');
     for (const value of ['bytes=-0', 'bytes=999-', 'bytes=3-1', 'bytes=0-1,3-4']) {
-      const response = await fetch(image, {headers: {Range: value}});
+      const response = await request(image, {headers: {Range: value}});
       assert.equal(response.status, 416, value);
       await response.text();
     }
     for (const resource of ['/not-an-artifact', '/sdk/../not-an-artifact', '/%00', '/.git/config']) {
-      const response = await fetch(base + resource);
+      const response = await request(base + resource);
       assert.equal(response.status, 404, resource);
       assert.doesNotMatch(await response.text(), /private fixture/);
     }
@@ -182,10 +212,21 @@ test('server refuses changed artifacts and cannot expand the allowlist', async t
   const input = await fixture(t);
   await preparePreview(input);
   await fs.writeFile(path.join(input.destination, 'dd-unkernel-lmp-image.ext4'), 'changed');
-  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk}), /Artifact hash mismatch/);
+  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk, token}), /Artifact hash mismatch/);
   const manifestPath = path.join(input.destination, 'artifact.json');
   const manifest = JSON.parse(await fs.readFile(manifestPath));
   manifest.artifacts['secret'] = '0'.repeat(64);
   await fs.writeFile(manifestPath, JSON.stringify(manifest));
-  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk}), /Artifact allowlist mismatch/);
+  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk, token}), /Artifact allowlist mismatch/);
+});
+
+test('staging rejects non-existent, wrong-tree, stale and dirty receipt sources', async t => {
+  const input = await fixture(t);
+  await assert.rejects(preparePreview({...input,
+    buildReceipt: {...input.buildReceipt, sourceCommit: 'a'.repeat(40)}}), /differs from expected/);
+  await assert.rejects(preparePreview({...input,
+    buildReceipt: {...input.buildReceipt, sourceTree: 'b'.repeat(40)}}), /source tree does not match/);
+  await fs.writeFile(path.join(input.sourceCheckout, 'fixture'), 'dirty');
+  await assert.rejects(preparePreview(input), /Dirty source/);
+  await assert.rejects(fs.access(input.destination));
 });

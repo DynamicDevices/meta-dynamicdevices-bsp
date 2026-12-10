@@ -203,7 +203,11 @@ node scripts/unkernel/prepare-preview.mjs "$VERIFIED_SDK_PACKAGE" "$IMAGE" \
 `VERIFIED_SDK_PACKAGE` is the archive's `package/` directory, not `dist/`.
 `BUILD_RECEIPT_JSON` is the build wrapper's `build.json`: it binds the image
 hash to the clean source commit/tree, checked before and after the build.
-Staging refuses a mismatched receipt, dirty flag or all-zero source identity.
+Run staging from the clean checkout of the exact source that produced the
+receipt. Staging resolves its real Git HEAD/tree and refuses a nonexistent,
+stale, dirty or mismatched source. The artifact includes the verified source
+tree and SHA256 of the canonically JSON-serialized build receipt (not the raw
+receipt file's whitespace).
 The helper verifies every pinned SDK file and retained licence/notice,
 checks the input image hash, copies only that allowlist plus the page/checks,
 and hashes the copies again. It writes `artifact.json` last with the image,
@@ -216,11 +220,23 @@ On ai-tools run the portable static server under the approved unprivileged,
 loopback-only service with its enforced lifetime/resource limits:
 
 ```sh
-node scripts/unkernel/serve-preview.mjs "$NEW_WEBROOT" "$LOOPBACK_PORT"
+# PRIVATE_TOKEN_FILE is a new0600 file owned by the service user, outside WEBROOT.
+# Create once per launch; never print its contents into logs, chat or source.
+(umask 077; node -e 'require("node:fs").writeFileSync(process.argv[1], require("node:crypto").randomBytes(32).toString("hex"), {flag:"wx",mode:0o600})' "$PRIVATE_TOKEN_FILE")
+node scripts/unkernel/serve-preview.mjs "$NEW_WEBROOT" "$LOOPBACK_PORT" "$PRIVATE_TOKEN_FILE"
 ```
 
 `node scripts/unkernel/serve-preview.mjs --check "$NEW_WEBROOT"` performs the
 same startup artifact checks without binding a port or executing guest code.
+
+Loopback alone does not authenticate other users on a shared host. Every asset,
+including `artifact.json`, requires the per-launch token as `Authorization:
+Bearer TOKEN` or the server's HttpOnly/SameSite=Strict cookie. In a trusted
+browser, navigate privately to `http://127.0.0.1:PORT/?token=TOKEN` once; the
+server sets the host-only cookie and immediately redirects to `/` without the
+secret. Do not copy this secret URL into shared histories, screenshots or logs.
+Existing server logs contain no request URLs. Relaunch with a fresh token;
+old cookies then fail. Missing/wrong credentials return401, never artifacts.
 
 The server validates the ready manifest and all artifact hashes before binding
 only 127.0.0.1. It serves only the fixed staged allowlist, supports GET/HEAD and
@@ -319,15 +335,23 @@ python3 scripts/unkernel/source_identity.py "$BASELINE_BSP" --expected "$BASELIN
 KAS_BUILD_DIR="$BASELINE_BUILD" kas shell "$REGRESSION_MANIFEST:$BASELINE_OVERRIDE" -c 'bitbake -e -b "/openembedded-core/meta/recipes-core/images/core-image-minimal[.]bb$"' > "$BASELINE_ENV"
 python3 scripts/unkernel/source_identity.py "$BASELINE_BSP" --expected "$BASELINE_REVISION" > "$REGRESSION_RESULTS/baseline-source-after.json"
 cmp "$REGRESSION_RESULTS/baseline-source.json" "$REGRESSION_RESULTS/baseline-source-after.json"
+python3 scripts/unkernel/source_identity.py "$BASELINE_BSP" --expected "$BASELINE_REVISION" --environment "$BASELINE_ENV" > "$REGRESSION_RESULTS/baseline-capture.json"
 python3 scripts/unkernel/source_identity.py "$CANDIDATE_BSP" --expected "$CANDIDATE_REVISION" > "$REGRESSION_RESULTS/candidate-source.json"
 KAS_BUILD_DIR="$CANDIDATE_BUILD" kas shell "$REGRESSION_MANIFEST:$CANDIDATE_OVERRIDE" -c 'bitbake -e -b "/openembedded-core/meta/recipes-core/images/core-image-minimal[.]bb$"' > "$CANDIDATE_ENV"
 python3 scripts/unkernel/source_identity.py "$CANDIDATE_BSP" --expected "$CANDIDATE_REVISION" > "$REGRESSION_RESULTS/candidate-source-after.json"
 cmp "$REGRESSION_RESULTS/candidate-source.json" "$REGRESSION_RESULTS/candidate-source-after.json"
-python3 scripts/unkernel/check-config.py "$CANDIDATE_ENV" --baseline "$BASELINE_ENV"
+python3 scripts/unkernel/source_identity.py "$CANDIDATE_BSP" --expected "$CANDIDATE_REVISION" --environment "$CANDIDATE_ENV" > "$REGRESSION_RESULTS/candidate-capture.json"
+python3 scripts/unkernel/check-config.py "$CANDIDATE_ENV" --baseline "$BASELINE_ENV" \
+  --source-identity "$REGRESSION_RESULTS/candidate-capture.json" \
+  --baseline-source-identity "$REGRESSION_RESULTS/baseline-capture.json"
 )
 ```
 
 Stop if either capture fails; never compare its partial output as acceptance.
+The comparison requires distinct source commits AND trees, binds both source
+records to the exact environment hashes, and includes them in its receipt.
+Two copies of the same source, or different commits with an identical tree,
+cannot establish existing-machine regression acceptance.
 Do not overlap these captures with builds sharing mutable checkouts. These are
 metadata-only operations: no physical image build, factory access or device test.
 All declared comparison fields must be present, including legitimately empty

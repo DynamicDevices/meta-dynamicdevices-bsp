@@ -95,6 +95,9 @@ test('success binds image, fio identity, isolation and fresh kernel', async t =>
   assert.equal(mock.state.stops, 2);
   assert.equal(mock.state.calls[1].settings.user, 'fio');
   assert.match(mock.state.calls[1].args[1], /id -g/);
+  assert.equal(mock.state.calls[2].settings.user, 'fio');
+  assert.equal(mock.state.calls[4].settings.user, 'fio');
+  assert.match(mock.state.calls[4].args[1], /id -g/);
   const fresh = mock.state.calls[3];
   assert.deepEqual(fresh.args, ['-s']);
   assert.match(fresh.settings.input, /test ! -e/);
@@ -160,7 +163,7 @@ test('fresh boot and final image check wait for actual VM exit', async t => {
   await assert.rejects(fs.access(path.join(input.resultDir, 'acceptance.json')));
 });
 
-for (const failAt of [1, 2, 3, 4]) {
+for (const failAt of [1, 2, 3, 4, 5]) {
   test(`failed guest phase ${failAt} stops the kernel and never writes a pass`, async t => {
     const input = await fixture(t);
     const mock = mockKernel({failAt});

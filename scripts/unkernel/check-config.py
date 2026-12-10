@@ -80,11 +80,18 @@ def main():
     parser.add_argument('environment', type=Path)
     parser.add_argument('--baseline', type=Path,
                         help='Existing-machine environment from pre-unkernel BSP; same pins/config/target')
+    parser.add_argument('--source-identity', type=Path)
+    parser.add_argument('--baseline-source-identity', type=Path)
     args = parser.parse_args()
     if args.baseline and args.environment.samefile(args.baseline):
         raise ValueError('Baseline and candidate must be distinct files, not the same inode')
     values = load_environment(args.environment)
     if args.baseline:
+        candidate = bound_identity(args.source_identity, args.environment)
+        baseline = bound_identity(args.baseline_source_identity, args.baseline)
+        if (candidate['sourceCommit'] == baseline['sourceCommit'] or
+                candidate['sourceTree'] == baseline['sourceTree']):
+            raise ValueError('Regression requires distinct source commits and trees')
         check_regression(values, load_environment(args.baseline))
     else:
         check_virtual(values)
@@ -94,7 +101,24 @@ def main():
                'resolved': {key: values[key] for key in REGRESSION_KEYS if key in values}}
     if args.baseline:
         receipt['baseline_sha256'] = hashlib.sha256(args.baseline.read_bytes()).hexdigest()
+        receipt['source'] = candidate
+        receipt['baseline_source'] = baseline
     print(json.dumps(receipt, sort_keys=True))
+
+
+def bound_identity(filename, environment):
+    if filename is None:
+        raise ValueError('Both environment-bound source identity files are required')
+    identity = json.loads(filename.read_text())
+    if identity.get('clean') is not True:
+        raise ValueError('Source identity must be clean')
+    for key in ('sourceCommit', 'sourceTree'):
+        value = identity.get(key, '')
+        if not re.fullmatch(r'[a-f0-9]{40}', value) or value == '0' * 40:
+            raise ValueError('Source identity requires nonzero exact commit/tree')
+    if identity.get('environmentSha256') != hashlib.sha256(environment.read_bytes()).hexdigest():
+        raise ValueError('Source identity does not bind this environment')
+    return identity
 
 
 if __name__ == '__main__':
