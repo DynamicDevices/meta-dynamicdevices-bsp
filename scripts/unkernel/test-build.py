@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from test_source_identity import MOCK_GIT
 
 RUNNER = Path(__file__).with_name('build.sh')
 MOCK = '''
@@ -53,6 +54,9 @@ class BuildWrapperTests(unittest.TestCase):
         kas = self.root / 'kas'
         kas.write_text(f'#!{sys.executable}\n' + MOCK)
         kas.chmod(0o755)
+        git = self.root / 'git-fixture'
+        git.write_text(f'#!{sys.executable}\n' + MOCK_GIT)
+        git.chmod(0o755)
         self.calls = self.root / 'calls.jsonl'
         values = {'MACHINE': 'unkernel-lmp', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
                   'VIRTUAL-RUNTIME_init_manager': 'systemd',
@@ -67,6 +71,7 @@ class BuildWrapperTests(unittest.TestCase):
             'MOCK_CALLS': str(self.calls),
             'MOCK_ENV': '\n'.join(f'{key}="{value}"' for key, value in values.items()),
             'KAS_BUILD_DIR': str(self.root / 'build'),
+            'BRIAR_GIT': str(git),
         }
         self.results = self.root / 'results'
 
@@ -79,6 +84,11 @@ class BuildWrapperTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.results.stat().st_mode & 0o777, 0o700)
         self.assertEqual((self.results / 'image.env').stat().st_mode & 0o777, 0o600)
+
+    def test_dirty_source_is_rejected_before_kas(self):
+        self.environment['MOCK_GIT_DIRTY'] = ' M source'
+        self.assertNotEqual(self.run_wrapper('image').returncode, 0)
+        self.assertFalse(self.calls.exists())
 
     def test_preflight_does_not_build(self):
         result = self.run_wrapper('preflight')
@@ -101,6 +111,10 @@ class BuildWrapperTests(unittest.TestCase):
         self.assertEqual(calls[-1], ['build', 'kas/unkernel-lmp-base.yml'])
         self.assertEqual((self.results / 'dd-unkernel-lmp-image.ext4').read_bytes(), b'fake image')
         self.assertEqual((self.results / 'image.sha256').read_text().split()[0], hashlib.sha256(b'fake image').hexdigest())
+        receipt = json.loads((self.results / 'build.json').read_text())
+        self.assertEqual(receipt['sourceCommit'], 'a' * 40)
+        self.assertTrue(receipt['clean'])
+        self.assertEqual(receipt['imageSha256'], hashlib.sha256(b'fake image').hexdigest())
 
     def test_existing_evidence_is_preserved(self):
         self.results.mkdir()

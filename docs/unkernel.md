@@ -38,6 +38,13 @@ Guest CPU/memory cgroups, Docker, SMP, BPF and factory/OTA remain unproved.
 Only the pids guest cgroup controller was exposed. Final review/CI and
 protected integration remain required; no reproducibility claim is made.
 
+Later review corrections change the kas layer checkout path to match the
+existing `meta-virtualization` masks, extend the regression field set and
+strengthen the validation tools. The results above remain historical evidence
+for their named image/source, not acceptance of these changed inputs. Fresh
+build, metadata and real native/browser acceptance are required before merging
+the corrected configuration. New build receipts bind the image to clean source.
+
 ### Earlier cache-assisted evidence
 
 The actual guarded kas 4.8.2 build at image-metadata revision
@@ -190,12 +197,14 @@ a new directory. No guest or SDK code executes during staging:
 
 ```sh
 node scripts/unkernel/prepare-preview.mjs "$VERIFIED_SDK_PACKAGE" "$IMAGE" \
-  "$EXPECTED_IMAGE_SHA256" "$IMAGE_SOURCE_COMMIT" "$NEW_WEBROOT"
+  "$EXPECTED_IMAGE_SHA256" "$BUILD_RECEIPT_JSON" "$NEW_WEBROOT"
 ```
 
 `VERIFIED_SDK_PACKAGE` is the archive's `package/` directory, not `dist/`.
-The image source commit must be the full 40-character revision from its build
-receipt. The helper verifies every pinned SDK file and retained licence/notice,
+`BUILD_RECEIPT_JSON` is the build wrapper's `build.json`: it binds the image
+hash to the clean source commit/tree, checked before and after the build.
+Staging refuses a mismatched receipt, dirty flag or all-zero source identity.
+The helper verifies every pinned SDK file and retained licence/notice,
 checks the input image hash, copies only that allowlist plus the page/checks,
 and hashes the copies again. It writes `artifact.json` last with the image,
 source and SDK identities and all staged artifact hashes. An existing output
@@ -279,12 +288,14 @@ For existing-machine regressions, save environments with the same pins,
 configuration and recipe first at the pre-unkernel BSP and then at the candidate:
 
 ```sh
-python3 scripts/unkernel/regression-config.py "$PHYSICAL_MACHINE" "$BASELINE_BSP" "$BASELINE_OVERRIDE"
-python3 scripts/unkernel/regression-config.py "$PHYSICAL_MACHINE" "$CANDIDATE_BSP" "$CANDIDATE_OVERRIDE"
+python3 scripts/unkernel/regression-config.py "$PHYSICAL_MACHINE" "$BASELINE_BSP" "$BASELINE_REVISION" "$BASELINE_OVERRIDE"
+python3 scripts/unkernel/regression-config.py "$PHYSICAL_MACHINE" "$CANDIDATE_BSP" "$CANDIDATE_REVISION" "$CANDIDATE_OVERRIDE"
 ```
 
 Run these commands from the candidate tooling checkout on the approved builder.
-The BSP arguments select independent source trees at recorded exact revisions;
+The BSP arguments select independent source trees at the explicit expected
+revisions. The helper rejects a wrong revision or dirty tree and records the
+commit/tree identities in the override's environment metadata;
 the override paths must not exist. The helper validates that the physical
 machine configuration exists and writes only the machine, `core-image-minimal`
 target and local BSP path override. JSON is accepted as YAML by kas. It neither
@@ -304,8 +315,14 @@ REGRESSION_MANIFEST="$REGRESSION_RESULTS/manifest.yml"
 BASELINE_ENV="$REGRESSION_RESULTS/baseline.env"
 CANDIDATE_ENV="$REGRESSION_RESULTS/candidate.env"
 cat kas/unkernel-lmp-base.yml > "$REGRESSION_MANIFEST"
+python3 scripts/unkernel/source_identity.py "$BASELINE_BSP" --expected "$BASELINE_REVISION" > "$REGRESSION_RESULTS/baseline-source.json"
 KAS_BUILD_DIR="$BASELINE_BUILD" kas shell "$REGRESSION_MANIFEST:$BASELINE_OVERRIDE" -c 'bitbake -e -b "/openembedded-core/meta/recipes-core/images/core-image-minimal[.]bb$"' > "$BASELINE_ENV"
+python3 scripts/unkernel/source_identity.py "$BASELINE_BSP" --expected "$BASELINE_REVISION" > "$REGRESSION_RESULTS/baseline-source-after.json"
+cmp "$REGRESSION_RESULTS/baseline-source.json" "$REGRESSION_RESULTS/baseline-source-after.json"
+python3 scripts/unkernel/source_identity.py "$CANDIDATE_BSP" --expected "$CANDIDATE_REVISION" > "$REGRESSION_RESULTS/candidate-source.json"
 KAS_BUILD_DIR="$CANDIDATE_BUILD" kas shell "$REGRESSION_MANIFEST:$CANDIDATE_OVERRIDE" -c 'bitbake -e -b "/openembedded-core/meta/recipes-core/images/core-image-minimal[.]bb$"' > "$CANDIDATE_ENV"
+python3 scripts/unkernel/source_identity.py "$CANDIDATE_BSP" --expected "$CANDIDATE_REVISION" > "$REGRESSION_RESULTS/candidate-source-after.json"
+cmp "$REGRESSION_RESULTS/candidate-source.json" "$REGRESSION_RESULTS/candidate-source-after.json"
 python3 scripts/unkernel/check-config.py "$CANDIDATE_ENV" --baseline "$BASELINE_ENV"
 )
 ```

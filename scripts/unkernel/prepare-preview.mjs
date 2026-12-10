@@ -8,8 +8,13 @@ import {SDK, sdkSourceFile, verifySdkPackage} from './sdk.mjs';
 export {SDK};
 
 // Test fixtures inject their own hash map; production CLI always uses SDK above.
-export async function preparePreview({sdkPackage, image, expectedHash, sourceCommit, destination, sdk = SDK}) {
-  if (!/^[a-f0-9]{64}$/.test(expectedHash || '') || !/^[a-f0-9]{40}$/.test(sourceCommit || ''))
+export async function preparePreview({sdkPackage, image, expectedHash, buildReceipt, destination, sdk = SDK}) {
+  const sourceCommit = buildReceipt?.sourceCommit;
+  if (buildReceipt?.schema !== 1 || buildReceipt.clean !== true ||
+      buildReceipt.imageSha256 !== expectedHash || !/^[a-f0-9]{40}$/.test(buildReceipt.sourceTree || '') ||
+      /^0{40}$/.test(buildReceipt.sourceTree))
+    throw new Error('A clean source-bound build receipt matching the image is required');
+  if (!/^[a-f0-9]{64}$/.test(expectedHash || '') || !/^[a-f0-9]{40}$/.test(sourceCommit || '') || /^0{40}$/.test(sourceCommit))
     throw new Error('Expected image SHA256 and full source commit are required');
   const packageRoot = path.resolve(sdkPackage);
   await verifySdkPackage(packageRoot, sdk);
@@ -43,11 +48,12 @@ export async function preparePreview({sdkPackage, image, expectedHash, sourceCom
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const [sdkPackage, image, expectedHash, sourceCommit, destination, ...extra] = process.argv.slice(2);
+  const [sdkPackage, image, expectedHash, receiptFile, destination, ...extra] = process.argv.slice(2);
   if (!destination || extra.length)
-    throw new Error('Usage: node prepare-preview.mjs SDK_PACKAGE IMAGE EXPECTED_SHA256 SOURCE_COMMIT NEW_WEBROOT');
+    throw new Error('Usage: node prepare-preview.mjs SDK_PACKAGE IMAGE EXPECTED_SHA256 BUILD_RECEIPT_JSON NEW_WEBROOT');
   try {
-    const receipt = await preparePreview({sdkPackage, image, expectedHash, sourceCommit, destination});
-    console.log(JSON.stringify({result: 'staged', sourceCommit, imageSha256: receipt.imageSha256}));
+    const buildReceipt = JSON.parse(await fs.readFile(receiptFile, 'utf8'));
+    const receipt = await preparePreview({sdkPackage, image, expectedHash, buildReceipt, destination});
+    console.log(JSON.stringify({result: 'staged', sourceCommit: receipt.sourceCommit, imageSha256: receipt.imageSha256}));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

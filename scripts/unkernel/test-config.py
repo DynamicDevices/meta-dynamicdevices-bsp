@@ -4,6 +4,9 @@
 import importlib.util
 from pathlib import Path
 import tempfile
+import os
+import subprocess
+import sys
 import unittest
 
 spec = importlib.util.spec_from_file_location('check_config', Path(__file__).with_name('check-config.py'))
@@ -76,6 +79,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_regression(self):
         original = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',
+                    'MACHINE_FEATURES_BACKFILL_CONSIDERED': '',
                     'MACHINE_FEATURES': '', 'SERIAL_CONSOLES': '', 'USE_VT': '0',
                     'PREFERRED_PROVIDER_virtual/kernel': 'linux-test',
                     'MACHINE_ESSENTIAL_EXTRA_RDEPENDS': '',
@@ -92,6 +96,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_equal_but_leaked_configuration_is_rejected(self):
         values = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',
+                  'MACHINE_FEATURES_BACKFILL_CONSIDERED': '',
                   'MACHINE_FEATURES': '', 'SERIAL_CONSOLES': '', 'USE_VT': '0',
                   'PREFERRED_PROVIDER_virtual/kernel': 'linux-test',
                   'MACHINE_ESSENTIAL_EXTRA_RDEPENDS': '',
@@ -105,6 +110,18 @@ class ConfigTests(unittest.TestCase):
         values = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base'}
         with self.assertRaisesRegex(ValueError, 'Incomplete'):
             guard.check_regression(values, values.copy())
+
+    def test_cli_rejects_same_file_and_hardlink_baseline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'environment'
+            source.write_text('fixture, not an actual environment')
+            linked = Path(directory) / 'linked'
+            os.link(source, linked)
+            for baseline in (source, linked):
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name('check-config.py')),
+                    str(source), '--baseline', str(baseline)], capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('distinct files', result.stderr)
 
     def test_equal_dumps_missing_any_required_key_are_rejected(self):
         complete = dict.fromkeys(guard.REGRESSION_KEYS, '')

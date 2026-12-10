@@ -47,6 +47,7 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
       user: 'root', timeout: 10000, maxBuffer: 4096,
     }));
     await vm.stop();
+    if (vm.exited) await vm.exited;
     vm = undefined;
     vm = await start();
     // Recheck the complete services/console/account/sandbox contract after reset.
@@ -56,7 +57,10 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
     }), 'FRESH_LMP_BOOT_PASS');
   } finally {
     // Stop the guest even if writing diagnostics fails.
-    try { await vm?.stop(); }
+    try {
+      await vm?.stop();
+      if (vm?.exited) await vm.exited;
+    }
     finally {
       boot.push(decoder.decode());
       await fs.writeFile(path.join(resultDir, 'guest-boot.log'), boot.join(''), {mode: 0o600, flag: 'wx'});

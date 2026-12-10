@@ -78,7 +78,7 @@ repos:
   meta-virtualization:
     url: https://github.com/lmp-mirrors/meta-virtualization
     commit: 02f72c96bf9acd0bd3ae0463f482bce8feabe749
-    path: layers/meta-virtualisation
+    path: layers/meta-virtualization
   meta-arm:
     url: https://github.com/lmp-mirrors/meta-arm
     commit: f3640941c600d03ea53ce5b9254f0fead18f8bc0

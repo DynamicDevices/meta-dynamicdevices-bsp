@@ -23,7 +23,8 @@ async function fixture(t) {
   const image = path.join(root, 'image.ext4');
   await fs.writeFile(image, 'fixture image');
   return {sdkPackage, image, expectedHash: hash('fixture image'),
-    sourceCommit: 'a'.repeat(40), destination: path.join(root, 'web'),
+    buildReceipt: {schema: 1, sourceCommit: 'a'.repeat(40), sourceTree: 'b'.repeat(40),
+      clean: true, imageSha256: hash('fixture image')}, destination: path.join(root, 'web'),
     sdk: {version: SDK.version, archiveSha256: SDK.archiveSha256,
       files: Object.fromEntries(Object.entries(files).map(([name, text]) => [name, hash(text)]))}};
 }
@@ -32,7 +33,7 @@ test('all staged assets and licence are hashed, identity written last', async t 
   const input = await fixture(t);
   const receipt = await preparePreview(input);
   assert.equal(receipt.imageSha256, input.expectedHash);
-  assert.equal(receipt.sourceCommit, input.sourceCommit);
+  assert.equal(receipt.sourceCommit, input.buildReceipt.sourceCommit);
   assert.equal(receipt.artifacts['sdk/web.mjs'], input.sdk.files['dist/web.mjs']);
   assert.equal(await fs.readFile(path.join(input.destination, 'sdk/LICENSE'), 'utf8'), 'fixture licence');
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(input.destination, 'artifact.json'))), receipt);
@@ -49,7 +50,8 @@ test('changed SDK is rejected before creating a webroot', async t => {
 
 test('wrong image hash is rejected before creating a webroot', async t => {
   const input = await fixture(t);
-  await assert.rejects(preparePreview({...input, expectedHash: '0'.repeat(64)}), /Image SHA256 mismatch/);
+  await assert.rejects(preparePreview({...input, expectedHash: '0'.repeat(64),
+    buildReceipt: {...input.buildReceipt, imageSha256: '0'.repeat(64)}}), /Image SHA256 mismatch/);
   await assert.rejects(fs.access(input.destination));
 });
 
@@ -71,7 +73,8 @@ test('existing output and its evidence remain untouched', async t => {
 
 test('traversal and incomplete source identity are refused', async t => {
   const input = await fixture(t);
-  await assert.rejects(preparePreview({...input, sourceCommit: 'short'}), /full source commit/);
+  await assert.rejects(preparePreview({...input,
+    buildReceipt: {...input.buildReceipt, sourceCommit: 'short'}}), /full source commit/);
   await assert.rejects(preparePreview({...input, sdk: {...input.sdk,
     files: {'../escape': '0'.repeat(64)}}}), /Invalid SDK asset path/);
 });
@@ -83,6 +86,24 @@ test('native and browser SDK pins agree', async () => {
   assert.equal(SDK.files['dist/node.mjs'], SDK_NODE_SHA256);
   assert.equal(Object.keys(SDK.files).length, 21);
   for (const value of Object.values(SDK.files)) assert.match(value, /^[a-f0-9]{64}$/);
+});
+
+test('staging rejects placeholder commits and receipts for other images', async t => {
+  const input = await fixture(t);
+  await assert.rejects(preparePreview({...input,
+    buildReceipt: {...input.buildReceipt, sourceCommit: '0'.repeat(40)}}), /full source commit/);
+  await assert.rejects(preparePreview({...input,
+    buildReceipt: {...input.buildReceipt, clean: false}}), /source-bound build receipt/);
+  await assert.rejects(preparePreview({...input,
+    buildReceipt: {...input.buildReceipt, imageSha256: '0'.repeat(64)}}), /source-bound build receipt/);
+  await preparePreview(input);
+  const file = path.join(input.destination, 'artifact.json');
+  const manifest = JSON.parse(await fs.readFile(file));
+  manifest.sourceCommit = '0'.repeat(40);
+  await fs.writeFile(file, JSON.stringify(manifest));
+  await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk}), /invalid artifact manifest/);
+  const app = await fs.readFile(new URL('./preview/app.mjs', import.meta.url), 'utf8');
+  assert.ok(app.includes('/^0{40}$/.test(data.sourceCommit)'));
 });
 
 test('preview directories and copied assets stay private with umask zero', async t => {

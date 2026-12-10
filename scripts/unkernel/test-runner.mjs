@@ -132,6 +132,34 @@ test('wrong image hash prevents kernel creation', async t => {
   assert.equal(mock.state.starts, 0);
 });
 
+test('fresh boot and final image check wait for actual VM exit', async t => {
+  const input = await fixture(t);
+  const mock = mockKernel();
+  let active = 0, exited = 0;
+  const createKernel = async options => {
+    assert.equal(active, 0, 'previous guest must exit before replacement');
+    active++;
+    const vm = await mock.createKernel(options);
+    let resolveExit;
+    const completion = new Promise(resolve => { resolveExit = resolve; });
+    const stop = vm.stop;
+    vm.exited = completion;
+    vm.stop = async () => {
+      await stop();
+      setImmediate(async () => {
+        active--; exited++;
+        if (exited === 2) await fs.writeFile(input.image, 'changed at actual final exit');
+        resolveExit();
+      });
+    };
+    return vm;
+  };
+  await assert.rejects(acceptance({...input, createKernel}), /Base image changed/);
+  assert.equal(active, 0);
+  assert.equal(exited, 2);
+  await assert.rejects(fs.access(path.join(input.resultDir, 'acceptance.json')));
+});
+
 for (const failAt of [1, 2, 3, 4]) {
   test(`failed guest phase ${failAt} stops the kernel and never writes a pass`, async t => {
     const input = await fixture(t);

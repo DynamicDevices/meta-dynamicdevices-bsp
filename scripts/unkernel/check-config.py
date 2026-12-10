@@ -9,7 +9,7 @@ import re
 
 ASSIGNMENT = re.compile(r'^(?:export )?([^\s=]+)="(.*)"$')
 REGRESSION_KEYS = (
-    'MACHINE', 'DISTRO', 'MACHINE_FEATURES', 'SERIAL_CONSOLES', 'USE_VT',
+    'MACHINE', 'DISTRO', 'MACHINE_FEATURES', 'MACHINE_FEATURES_BACKFILL_CONSIDERED', 'SERIAL_CONSOLES', 'USE_VT',
     'PREFERRED_PROVIDER_virtual/kernel', 'IMAGE_FSTYPES', 'IMAGE_CLASSES',
     'MACHINE_ESSENTIAL_EXTRA_RDEPENDS', 'IMAGE_INSTALL',
     'VIRTUAL-RUNTIME_init_manager', 'DISTRO_FEATURES', 'LMP_USER',
@@ -81,6 +81,8 @@ def main():
     parser.add_argument('--baseline', type=Path,
                         help='Existing-machine environment from pre-unkernel BSP; same pins/config/target')
     args = parser.parse_args()
+    if args.baseline and args.environment.samefile(args.baseline):
+        raise ValueError('Baseline and candidate must be distinct files, not the same inode')
     values = load_environment(args.environment)
     if args.baseline:
         check_regression(values, load_environment(args.baseline))
