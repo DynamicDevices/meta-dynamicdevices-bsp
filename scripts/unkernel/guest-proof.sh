@@ -19,7 +19,10 @@ else
     echo FAIL_FIO_PASSWORD_NOT_LOCKED; exit 1
 fi
 systemctl is-system-running --wait
-test "$(systemctl --failed --no-legend --no-pager | wc -l)" -eq 0
+failed_units=$(systemctl --failed --no-legend --no-pager) || {
+    echo FAIL_FAILED_UNIT_QUERY; exit 1
+}
+test -z "$failed_units"
 systemctl is-active multi-user.target unkernel-runtime.service unkernel-tty.service
 test -c /dev/hvc0
 test -c /dev/console

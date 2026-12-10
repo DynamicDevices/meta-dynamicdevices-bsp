@@ -13,7 +13,7 @@ is separate. No layer compatibility string has been broadened.
 ## Validation status
 
 On 9 December 2026 the clean-origin kas03→kas06 run completed at image-metadata
-revision `4ebd56a9375c339fc2c7b03acb6d14aa8f2eea85`: all3373 tasks succeeded,
+revision `4ebd56a9375c339fc2c7b03acb6d14aa8f2eea85`: all 3373 tasks succeeded,
 1046 not rerun. The 87969792-byte ext4 image has SHA256
 `e905b02ac7c3c4fb6e9964672bae35e402a87c7afcdf8e4261051d9b7932a28a`.
 Task-private downloads/sstate were preserved across bounded resumed attempts;
@@ -21,10 +21,10 @@ this started from empty caches, but was not a fresh empty-cache single attempt.
 Six warnings were recorded: one empty yocto-bsp recipe pattern and five DocBook
 primary-download failures followed by successful mirror fallback/tasks.
 
-That exact image passed native acceptance in30.721seconds with all21 pinned
+That exact image passed native acceptance in 30.721 seconds with all 21 pinned
 SDK/licence assets verified and an unchanged image hash before/after.
-It also passed private in-app browser acceptance: systemd255.21 PID1,
-healthy services, locked fio password, fio UID/GID1000 SDK execution, selected
+It also passed private in-app browser acceptance: systemd 255.21 PID 1,
+healthy services, locked fio password, fio UID/GID 1000 SDK execution, selected
 NNP/PrivateTmp/ProtectSystem checks and only guest loopback. Actual browser
 Reset discarded a fio-created temporary marker; the new guest passed those
 checks again. No Brave-specific acceptance is claimed.
@@ -40,7 +40,7 @@ protected integration remain required; no reproducibility claim is made.
 
 ### Earlier cache-assisted evidence
 
-The actual guarded kas4.8.2 build at image-metadata revision
+The actual guarded kas 4.8.2 build at image-metadata revision
 `58daf3546fbfd38ff5ef9cf99f5739f70bc1337d` completed on 7 December 2026:
 3373 tasks succeeded, 2086 reused, one warning. Its 87969792-byte ext4 image
 has SHA256 `162f5ebc43e8eabb42247c09a7fa39f11c80fd2925aadda14c3f2cc4a6214b88`.
@@ -48,8 +48,8 @@ This was cache-assisted, not clean-cache acceptance.
 
 On 8 December that image passed real native acceptance with the tools at
 `8f18263942f28957c10a5628c42669b55659749c`: all 21 SDK/licence assets verified,
-systemd255.21 PID1, healthy multi-user services, locked fio password,
-fio UID/GID1000 SDK execution, runtime/tty/console and the selected
+systemd 255.21 PID 1, healthy multi-user services, locked fio password,
+fio UID/GID 1000 SDK execution, runtime/tty/console and the selected
 NNP/PrivateTmp/ProtectSystem checks. A fresh second kernel discarded the old
 marker. Native acceptance completed in 44.343 seconds with guest networking
 disabled and no host mounts.
@@ -70,8 +70,8 @@ succeeded, with 3359 reused. Its 102010880-byte ext4 image has SHA256
 This was a cache-assisted build from frozen metadata exports and rendered
 configuration, **not yet proof of the kas command below or a clean-cache build**.
 
-That exact image booted natively with systemd255.21 as PID1, a healthy
-multi-user system, standard fio UID/GID1000 SDK execution, runtime/tty/console
+That exact image booted natively with systemd 255.21 as PID 1, a healthy
+multi-user system, standard fio UID/GID 1000 SDK execution, runtime/tty/console
 readiness and successful NNP/PrivateTmp/ProtectSystem checks. A second native
 kernel instance had no old temporary marker and booted healthy. The private
 in-app browser also booted it and executed commands as fio; browser Reset
@@ -93,7 +93,7 @@ layout. This does not change the LmP userspace or physical-target image formats.
 It also marks OE's default `rtc qemu-usermode` machine-feature backfill as
 considered: those features do not describe the unkernel runtime. An empty
 `MACHINE_FEATURES` assignment alone did not prevent that late backfill in
-attempt08. A real kas4.8.2 preflight from a fresh independent checkout at
+attempt 08. A real kas 4.8.2 preflight from a fresh independent checkout at
 `58daf3546fbfd38ff5ef9cf99f5739f70bc1337d` now confirms empty resolved machine
 features along with ext4-only outputs, fio, systemd and the console settings.
 The saved environment SHA256 is
@@ -119,13 +119,13 @@ The external SDK is not fetched into a guest recipe or baked into this rootfs.
 No guest networking, host mounts/devices or persistent guest identity.
 
 Required acceptance for each integration candidate: exact image hash, `/etc/os-release` identifies lmp-base,
-systemd is actual PID1, boot reaches running/multi-user with no failed units,
+systemd is actual PID 1, boot reaches running/multi-user with no failed units,
 both unkernel services active, console/SDK execution, selected sandbox controls
 and a fresh boot after Reset. Record actual kernel/controller limitations.
 The portable guest check also requires the fio shadow password field to be
-locked, without emitting that field or any hash. That additional assertion
-must pass on the next candidate; the earlier proof only established fio IDs
-and SDK execution, not this explicit password-state check.
+locked, without emitting that field or any hash. That assertion passed for
+the accepted kas06 image described above; the earlier prototype proof did
+not include this explicit password-state check.
 Do not mask failed services or relax security to pass. The one-CPU generic proof
 exposed only the pids controller; CPU/memory cgroups, BPF firewalling, SMP,
 snapshots, Docker and OSTree/OTA need separate evidence.
@@ -144,7 +144,7 @@ sh -n scripts/unkernel/guest-proof.sh
 ```
 
 `sh scripts/unkernel/ci-check.sh` runs this complete lightweight suite. The
-existing `yocto-lens (BSP + distro)` CI job also runs it with Node24.22.1,
+existing `yocto-lens (BSP + distro)` CI job also runs it with Node 24.22.1,
 read-only repository permissions and no retained checkout credentials. No SDK,
 Yocto toolchain or npm dependency download is needed for these fixtures; the
 Node setup action reuses the hosted runner's tool cache when available. PR
@@ -155,12 +155,12 @@ passing these CI fixtures is not that acceptance.
 
 Native guest execution belongs on ai-tools, inside the existing unprivileged,
 no-host-mount, no-guest-network test service (at most five minutes, two CPUs,
-3GiB). Do not run these guest tests on the developer laptop. Obtain the pinned
+3 GiB). Do not run these guest tests on the developer laptop. Obtain the pinned
 SDK archive through its licensed distribution, verify the SHA256 above before
 extracting into a fresh private directory and retain provenance of the extracted
 runtime. The CLI rejects a changed `node.mjs` before importing it (pinned entry
 SHA256 `bcea031a6a4d59de33282f7ffa849d9727438c6fd99e9c2a163d7242f3c5ba83`),
-then verifies all18 distribution files and three licence/notice files against
+then verifies all 18 distribution files and three licence/notice files against
 `sdk-files.json`. That map was recorded from the accepted pinned extraction,
 including its nested `_chunks`, WASM and web entry. No runtime code is imported
 during verification. Obtain and verify the licensed original archive as above;
@@ -177,7 +177,7 @@ computed from whichever image happens to be present. The parent of the result
 directory must exist; the result directory itself must not. The runner refuses
 overwriting old evidence and verifies the image before boot and after guest
 shutdown. It retains separate guest/fio/reset outputs and a boot log, writes
-`acceptance.json` only after successful shutdown and exits124 after240seconds.
+`acceptance.json` only after successful shutdown and exits 124 after 240 seconds.
 The outer service's independent deadline is still required. A fresh native
 kernel is not browser Reset evidence. Browser acceptance must separately prove
 boot, fio execution, a marker followed by Reset, marker absence and healthy boot
@@ -194,7 +194,7 @@ node scripts/unkernel/prepare-preview.mjs "$VERIFIED_SDK_PACKAGE" "$IMAGE" \
 ```
 
 `VERIFIED_SDK_PACKAGE` is the archive's `package/` directory, not `dist/`.
-The image source commit must be the full40-character revision from its build
+The image source commit must be the full 40-character revision from its build
 receipt. The helper verifies every pinned SDK file and retained licence/notice,
 checks the input image hash, copies only that allowlist plus the page/checks,
 and hashes the copies again. It writes `artifact.json` last with the image,
@@ -214,7 +214,7 @@ node scripts/unkernel/serve-preview.mjs "$NEW_WEBROOT" "$LOOPBACK_PORT"
 same startup artifact checks without binding a port or executing guest code.
 
 The server validates the ready manifest and all artifact hashes before binding
-only127.0.0.1. It serves only the fixed staged allowlist, supports GET/HEAD and
+only 127.0.0.1. It serves only the fixed staged allowlist, supports GET/HEAD and
 single byte ranges, sets COOP/COEP and refuses writes or external Host headers.
 It has no guest-control/upload/proxy API. The page shows the exact source/image
 identity, defaults to fio SDK execution and exposes explicit boot/check/reset
@@ -238,7 +238,7 @@ builder checkout. `preflight` instead of `image` stops after resolving/checking
 metadata. The results parent must exist and the new directory must not.
 `KAS_BUILD_DIR` may select a separate absolute build directory; kas and the
 collector must use the same value. Record the selected kas/tool dependency
-versions and package hashes. The successful infra preflight used kas4.8.2 in
+versions and package hashes. The successful infra preflight used kas 4.8.2 in
 task-local Python storage, with runtime dependency versions and archive hashes
 retained in its installation report/lock. Its isolated Python package-build
 tools are separate inputs, not covered by a runtime-only dependency lock.
@@ -337,7 +337,7 @@ The existing public desktop and standalone proof are unchanged.
 
 Machine tuning, rootfs label and image-marker integration are derived from
 [meta-unkernel](https://github.com/thomas-roos/meta-unkernel) commit
-`adf72f26fd3c0d7ed53cdfb31eaad8fc0d66e97b`, copyright2026 meta-unkernel
+`adf72f26fd3c0d7ed53cdfb31eaad8fc0d66e97b`, copyright 2026 meta-unkernel
 contributors, under MIT. See `licenses/meta-unkernel.MIT`. The systemd units
 follow the separately tested Briar proof rather than upstream's SysV integration.
 

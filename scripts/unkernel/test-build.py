@@ -70,9 +70,15 @@ class BuildWrapperTests(unittest.TestCase):
         }
         self.results = self.root / 'results'
 
-    def run_wrapper(self, mode):
+    def run_wrapper(self, mode, umask=0o022):
         return subprocess.run(['sh', str(RUNNER), mode, str(self.results)],
-                              env=self.environment, capture_output=True, text=True)
+                              env=self.environment, capture_output=True, text=True, umask=umask)
+
+    def test_environment_stays_private_with_permissive_caller_umask(self):
+        result = self.run_wrapper('preflight', umask=0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.results.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((self.results / 'image.env').stat().st_mode & 0o777, 0o600)
 
     def test_preflight_does_not_build(self):
         result = self.run_wrapper('preflight')
@@ -103,6 +109,32 @@ class BuildWrapperTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.results / 'old').read_text(), 'keep')
         self.assertFalse(self.calls.exists())
+
+
+class FailedUnitQueryTests(unittest.TestCase):
+    """Execute only the failed-unit shell fragment with a fake systemctl."""
+
+    def query(self, status, output):
+        proof = RUNNER.with_name('guest-proof.sh').read_text()
+        fragment = proof[proof.index('failed_units='):proof.index('systemctl is-active multi-user')]
+        with tempfile.TemporaryDirectory() as directory:
+            mock = Path(directory) / 'systemctl'
+            mock.write_text('#!/bin/sh\nprintf "%s" "$MOCK_OUTPUT"\nexit "$MOCK_STATUS"\n')
+            mock.chmod(0o755)
+            return subprocess.run(['sh', '-ec', fragment], capture_output=True, text=True,
+                                  env=os.environ | {'PATH': directory + os.pathsep + os.environ['PATH'],
+                                                    'MOCK_STATUS': str(status), 'MOCK_OUTPUT': output})
+
+    def test_empty_success_passes(self):
+        self.assertEqual(self.query(0, '').returncode, 0)
+
+    def test_failed_query_is_not_an_empty_success(self):
+        result = self.query(1, '')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('FAIL_FAILED_UNIT_QUERY', result.stdout)
+
+    def test_failed_unit_output_is_rejected(self):
+        self.assertNotEqual(self.query(0, 'broken.service loaded failed failed\n').returncode, 0)
 
 
 if __name__ == '__main__':

@@ -76,7 +76,10 @@ test('traversal and incomplete source identity are refused', async t => {
     files: {'../escape': '0'.repeat(64)}}}), /Invalid SDK asset path/);
 });
 
-test('native and browser SDK pins agree', () => {
+test('native and browser SDK pins agree', async () => {
+  const app = await fs.readFile(new URL('./preview/app.mjs', import.meta.url), 'utf8');
+  assert.equal(app.match(/data\.sdkVersion !== '([^']+)'/)?.[1], SDK.version);
+  assert.equal(app.match(/data\.sdkArchiveSha256 !== '([^']+)'/)?.[1], SDK.archiveSha256);
   assert.equal(SDK.files['dist/node.mjs'], SDK_NODE_SHA256);
   assert.equal(Object.keys(SDK.files).length, 21);
   for (const value of Object.values(SDK.files)) assert.match(value, /^[a-f0-9]{64}$/);

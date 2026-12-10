@@ -3,6 +3,8 @@
 # Run inside the approved ai-tools builder, never on the developer laptop.
 # Assisted-by: Briar.
 set -eu
+# Full BitBake environments may contain credentials. Do not inherit a public umask.
+umask 077
 case ${1:-} in preflight|image) mode=$1 ;; *) echo 'Usage: build.sh preflight|image NEW_RESULTS_DIRECTORY' >&2; exit 2 ;; esac
 test "$#" -eq 2
 results=$(realpath -m "$2")
