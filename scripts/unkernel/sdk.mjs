@@ -29,3 +29,12 @@ export async function verifySdkPackage(packageRoot, sdk = SDK) {
   }
   return Object.keys(sdk.files).length;
 }
+
+export async function verifySdkEntry(entry, sdk = SDK) {
+  const packageRoot = path.resolve(path.dirname(entry), '..');
+  const canonicalEntry = await sdkSourceFile(packageRoot, 'dist/node.mjs');
+  if (path.resolve(entry) !== canonicalEntry)
+    throw new Error('SDK entry must be the verified package dist/node.mjs');
+  const sdkAssetCount = await verifySdkPackage(packageRoot, sdk);
+  return {entry: canonicalEntry, sdkAssetCount};
+}

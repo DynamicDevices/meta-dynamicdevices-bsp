@@ -65,7 +65,10 @@ def check_regression(values, baseline):
         if not values.get(key) or not baseline.get(key):
             raise ValueError(f'Incomplete existing-machine environment: {key}')
     for key in REGRESSION_KEYS:
-        # Presence as well as value must match; unset is distinct from empty.
+        # USE_VT is legitimately unset in the accepted DT510/Sentai captures.
+        # Every other declared field is required, even when its value is empty.
+        if key != 'USE_VT' and (key not in values or key not in baseline):
+            raise ValueError(f'Incomplete existing-machine environment: {key}')
         if (key in values) != (key in baseline) or values.get(key) != baseline.get(key):
             raise ValueError(f'Existing-machine regression: {key}')
         if 'unkernel' in values.get(key, ''):

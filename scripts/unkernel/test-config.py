@@ -76,6 +76,9 @@ class ConfigTests(unittest.TestCase):
 
     def test_regression(self):
         original = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',
+                    'MACHINE_FEATURES': '', 'SERIAL_CONSOLES': '', 'USE_VT': '0',
+                    'PREFERRED_PROVIDER_virtual/kernel': 'linux-test',
+                    'MACHINE_ESSENTIAL_EXTRA_RDEPENDS': '',
                     'IMAGE_FSTYPES': 'wic wic.gz wic.bmap', 'IMAGE_CLASSES': 'image_types',
                     'IMAGE_INSTALL': 'packagegroup-core-boot', 'DISTRO_FEATURES': 'pam systemd',
                     'VIRTUAL-RUNTIME_init_manager': 'systemd', 'LMP_USER': 'fio'}
@@ -89,6 +92,9 @@ class ConfigTests(unittest.TestCase):
 
     def test_equal_but_leaked_configuration_is_rejected(self):
         values = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',
+                  'MACHINE_FEATURES': '', 'SERIAL_CONSOLES': '', 'USE_VT': '0',
+                  'PREFERRED_PROVIDER_virtual/kernel': 'linux-test',
+                  'MACHINE_ESSENTIAL_EXTRA_RDEPENDS': '',
                   'IMAGE_FSTYPES': 'wic wic.gz wic.bmap', 'IMAGE_CLASSES': 'image_types',
                   'IMAGE_INSTALL': 'dd-unkernel-runtime', 'DISTRO_FEATURES': 'pam systemd',
                   'VIRTUAL-RUNTIME_init_manager': 'systemd', 'LMP_USER': 'fio'}
@@ -99,6 +105,26 @@ class ConfigTests(unittest.TestCase):
         values = {'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base'}
         with self.assertRaisesRegex(ValueError, 'Incomplete'):
             guard.check_regression(values, values.copy())
+
+    def test_equal_dumps_missing_any_required_key_are_rejected(self):
+        complete = dict.fromkeys(guard.REGRESSION_KEYS, '')
+        complete.update({'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',
+                         'IMAGE_FSTYPES': 'wic', 'IMAGE_CLASSES': 'image_types',
+                         'IMAGE_INSTALL': 'packagegroup-core-boot',
+                         'DISTRO_FEATURES': 'pam systemd',
+                         'VIRTUAL-RUNTIME_init_manager': 'systemd', 'LMP_USER': 'fio'})
+        guard.check_regression(complete, complete.copy())
+        for key in (key for key in guard.REGRESSION_KEYS if key != 'USE_VT'):
+            with self.subTest(key=key):
+                sparse = complete.copy()
+                del sparse[key]
+                with self.assertRaises(ValueError):
+                    guard.check_regression(sparse, sparse.copy())
+        unset_vt = complete.copy()
+        del unset_vt['USE_VT']
+        guard.check_regression(unset_vt, unset_vt.copy())
+        with self.assertRaisesRegex(ValueError, 'Existing-machine regression: USE_VT'):
+            guard.check_regression(unset_vt, complete)
 
 
 if __name__ == '__main__':

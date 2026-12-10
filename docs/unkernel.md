@@ -294,17 +294,28 @@ Using the candidate's pinned manifest for both comparisons, run each environment
 capture serially, with separate absolute build directories and new output paths:
 
 ```sh
-# Both concatenated configs must be outside version control (or in the same
-# repository). Refuse overwriting a prior manifest/evidence file.
-(set -C; cat kas/unkernel-lmp-base.yml > "$REGRESSION_MANIFEST")
+# Private regression capture: REGRESSION_RESULTS must be a new directory outside
+# version control, with an existing parent. Stop on any failure; never clobber.
+(
+set -euC
+umask 077
+mkdir -m 0700 "$REGRESSION_RESULTS"
+REGRESSION_MANIFEST="$REGRESSION_RESULTS/manifest.yml"
+BASELINE_ENV="$REGRESSION_RESULTS/baseline.env"
+CANDIDATE_ENV="$REGRESSION_RESULTS/candidate.env"
+cat kas/unkernel-lmp-base.yml > "$REGRESSION_MANIFEST"
 KAS_BUILD_DIR="$BASELINE_BUILD" kas shell "$REGRESSION_MANIFEST:$BASELINE_OVERRIDE" -c 'bitbake -e -b "/openembedded-core/meta/recipes-core/images/core-image-minimal[.]bb$"' > "$BASELINE_ENV"
 KAS_BUILD_DIR="$CANDIDATE_BUILD" kas shell "$REGRESSION_MANIFEST:$CANDIDATE_OVERRIDE" -c 'bitbake -e -b "/openembedded-core/meta/recipes-core/images/core-image-minimal[.]bb$"' > "$CANDIDATE_ENV"
 python3 scripts/unkernel/check-config.py "$CANDIDATE_ENV" --baseline "$BASELINE_ENV"
+)
 ```
 
 Stop if either capture fails; never compare its partial output as acceptance.
 Do not overlap these captures with builds sharing mutable checkouts. These are
 metadata-only operations: no physical image build, factory access or device test.
+All declared comparison fields must be present, including legitimately empty
+values, except `USE_VT`: this variable is unset in the accepted DT510/Sentai
+captures. Its presence and value must still match between baseline and candidate.
 
 Use `-e -b` only for this environment capture, never for image building: it
 loads the selected machine, distro, recipe and applicable appends without

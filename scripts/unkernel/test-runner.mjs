@@ -10,6 +10,26 @@ import {execFile, spawnSync} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {acceptance, imageSha256} from './test-guest.mjs';
+import {verifySdkEntry} from './sdk.mjs';
+
+test('only the verified package entry can resolve SDK sibling chunks', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'unkernel-sdk-entry-'));
+  t.after(() => fs.rm(root, {recursive: true, force: true}));
+  await fs.mkdir(path.join(root, 'dist/_chunks'), {recursive: true});
+  await fs.mkdir(path.join(root, 'other/_chunks'), {recursive: true});
+  const entry = path.join(root, 'dist/node.mjs');
+  const chunk = path.join(root, 'dist/_chunks/probe.mjs');
+  await fs.writeFile(entry, 'import "./_chunks/probe.mjs";');
+  await fs.writeFile(chunk, 'throw new Error("SDK_IMPORTED_DURING_VERIFICATION");');
+  const sdk = {files: {'dist/node.mjs': await imageSha256(entry),
+    'dist/_chunks/probe.mjs': await imageSha256(chunk)}};
+  assert.deepEqual(await verifySdkEntry(entry, sdk), {entry, sdkAssetCount: 2});
+  const copied = path.join(root, 'other/node.mjs');
+  await fs.copyFile(entry, copied);
+  await fs.writeFile(path.join(root, 'other/_chunks/probe.mjs'), 'throw new Error("UNVERIFIED_SIBLING_CHUNK");');
+  assert.equal(await imageSha256(copied), sdk.files['dist/node.mjs']);
+  await assert.rejects(verifySdkEntry(copied, sdk), /verified package dist\/node.mjs/);
+});
 
 test('minimal guest shadow check accepts only one locked fio entry without leaking fields', async () => {
   const proof = await fs.readFile(new URL('./guest-proof.sh', import.meta.url), 'utf8');

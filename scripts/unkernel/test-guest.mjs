@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {imageSha256} from './hash.mjs';
-import {verifySdkPackage} from './sdk.mjs';
+import {verifySdkEntry} from './sdk.mjs';
 export {imageSha256};
 
 // Node entry from the unchanged archive verified during the original proof.
@@ -87,8 +87,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   try {
     const sdkNodeSha256 = await imageSha256(entry);
     if (sdkNodeSha256 !== SDK_NODE_SHA256) throw new Error('SDK Node entry SHA256 mismatch');
-    const sdkAssetCount = await verifySdkPackage(path.resolve(path.dirname(entry), '..'));
-    const {createKernel} = await import(pathToFileURL(path.resolve(entry)));
+    const verified = await verifySdkEntry(entry);
+    const {sdkAssetCount} = verified;
+    const {createKernel} = await import(pathToFileURL(verified.entry));
     await acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256, sdkAssetCount});
     console.log('LMP_NATIVE_ACCEPTANCE_PASS');
   } catch (error) {
