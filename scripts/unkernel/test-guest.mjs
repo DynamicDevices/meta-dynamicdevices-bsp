@@ -17,7 +17,7 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
   const before = await imageSha256(image);
   if (before !== expectedHash) throw new Error('Image SHA256 mismatch before boot');
   // Refuse to overwrite evidence from an earlier execution.
-  await fs.mkdir(resultDir);
+  await fs.mkdir(resultDir, {mode: 0o700});
   const boot = [];
   const decoder = new TextDecoder();
   let vm;
@@ -28,7 +28,7 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
     log: line => boot.push(String(line) + '\n'),
   });
   const record = async (name, result, marker) => {
-    await fs.writeFile(path.join(resultDir, name), result.stdout + result.stderr);
+    await fs.writeFile(path.join(resultDir, name), result.stdout + result.stderr, {mode: 0o600, flag: 'wx'});
     if (result.exitCode !== 0 || (marker && !result.stdout.includes(marker)))
       throw new Error(`Guest check failed: ${name}`);
   };
@@ -49,16 +49,17 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
     await vm.stop();
     vm = undefined;
     vm = await start();
-    await record('fresh-boot.txt', await vm.exec('/bin/sh', ['-ec',
-      'test ! -e /tmp/briar-lmp-reset-marker; test "$(cat /proc/1/comm)" = systemd; systemctl is-system-running --wait; test "$(systemctl --failed --no-legend --no-pager | wc -l)" -eq 0; echo FRESH_LMP_BOOT_PASS'], {
-      user: 'root', timeout: 60000, maxBuffer: 8192,
+    // Recheck the complete services/console/account/sandbox contract after reset.
+    await record('fresh-boot.txt', await vm.exec('/bin/sh', ['-s'], {
+      user: 'root', timeout: 60000, maxBuffer: 65536,
+      input: 'set -eu\ntest ! -e /tmp/briar-lmp-reset-marker\n' + input + '\nprintf "FRESH_LMP_BOOT_PASS\\n"\n',
     }), 'FRESH_LMP_BOOT_PASS');
   } finally {
     // Stop the guest even if writing diagnostics fails.
     try { await vm?.stop(); }
     finally {
       boot.push(decoder.decode());
-      await fs.writeFile(path.join(resultDir, 'guest-boot.log'), boot.join(''));
+      await fs.writeFile(path.join(resultDir, 'guest-boot.log'), boot.join(''), {mode: 0o600, flag: 'wx'});
     }
   }
   const after = await imageSha256(image);
@@ -71,7 +72,7 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
     sdkVerification: sdkAssetCount ? 'pinned SDK files and licences checked by CLI before import' : 'injected test interface; no SDK verification',
     network: false, mounts: [],
     reset: 'new kernel instance, not browser Reset acceptance',
-  }, null, 2) + '\n');
+  }, null, 2) + '\n', {mode: 0o600, flag: 'wx'});
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

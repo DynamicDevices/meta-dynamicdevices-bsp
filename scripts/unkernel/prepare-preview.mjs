@@ -15,12 +15,13 @@ export async function preparePreview({sdkPackage, image, expectedHash, sourceCom
   await verifySdkPackage(packageRoot, sdk);
   if (await imageSha256(image) !== expectedHash) throw new Error('Image SHA256 mismatch');
   // mkdir without recursive mode refuses existing evidence and incomplete stages.
-  await fs.mkdir(destination);
+  await fs.mkdir(destination, {mode: 0o700});
   const artifacts = {};
   async function copy(source, relative, expected) {
     const target = path.join(destination, relative);
-    await fs.mkdir(path.dirname(target), {recursive: true});
+    await fs.mkdir(path.dirname(target), {recursive: true, mode: 0o700});
     await fs.copyFile(source, target, fs.constants.COPYFILE_EXCL);
+    await fs.chmod(target, 0o600);
     const hash = await imageSha256(target);
     if (expected && hash !== expected) throw new Error(`Staged asset hash mismatch: ${relative}`);
     artifacts[relative] = hash;
@@ -37,7 +38,7 @@ export async function preparePreview({sdkPackage, image, expectedHash, sourceCom
     imageBytes: (await fs.stat(path.join(destination, 'dd-unkernel-lmp-image.ext4'))).size,
     sdkVersion: sdk.version, sdkArchiveSha256: sdk.archiveSha256, artifacts};
   // Written last; incomplete staging never produces a ready artifact manifest.
-  await fs.writeFile(path.join(destination, 'artifact.json'), JSON.stringify(manifest, null, 2) + '\n', {flag: 'wx'});
+  await fs.writeFile(path.join(destination, 'artifact.json'), JSON.stringify(manifest, null, 2) + '\n', {flag: 'wx', mode: 0o600});
   return manifest;
 }
 

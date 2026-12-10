@@ -35,7 +35,7 @@ async function fixture(t) {
   return {image, expectedHash: await imageSha256(image), resultDir: path.join(dir, 'results')};
 }
 
-function mockKernel({failAt = -1, mutate, omitMarkers = false, failStop = false} = {}) {
+function mockKernel({failAt = -1, mutate, omitMarkers = false, failStop = false, freshFault} = {}) {
   const state = {starts: 0, stops: 0, calls: []};
   return {state, createKernel: async options => {
     state.starts++;
@@ -47,6 +47,15 @@ function mockKernel({failAt = -1, mutate, omitMarkers = false, failStop = false}
       exec: async (file, args, settings) => {
         state.calls.push({file, args, settings});
         if (mutate) await mutate();
+        if (state.calls.length === 4 && freshFault) {
+          const fragment = settings.input.slice(settings.input.indexOf('failed_units='),
+            settings.input.indexOf('test -c /dev/hvc0'));
+          const stub = freshFault === 'query'
+            ? 'systemctl() { return 1; }\n'
+            : 'systemctl() { if [ "$1" = --failed ]; then return 0; fi; return 3; }\n';
+          const result = spawnSync('sh', ['-ec', stub + fragment + '\necho FRESH_LMP_BOOT_PASS'], {encoding: 'utf8'});
+          return {exitCode: result.status, stdout: result.stdout, stderr: result.stderr};
+        }
         return {exitCode: state.calls.length === failAt ? 1 : 0,
           stdout: omitMarkers ? '' : 'LMP_SYSTEMD_PROOF_PASS\nFRESH_LMP_BOOT_PASS\n', stderr: ''};
       },
@@ -66,9 +75,34 @@ test('success binds image, fio identity, isolation and fresh kernel', async t =>
   assert.equal(mock.state.stops, 2);
   assert.equal(mock.state.calls[1].settings.user, 'fio');
   assert.match(mock.state.calls[1].args[1], /id -g/);
-  assert.match(mock.state.calls[3].args[1], /test ! -e/);
+  const fresh = mock.state.calls[3];
+  assert.deepEqual(fresh.args, ['-s']);
+  assert.match(fresh.settings.input, /test ! -e/);
+  const proof = await fs.readFile(new URL('./guest-proof.sh', import.meta.url), 'utf8');
+  assert.ok(fresh.settings.input.includes(proof));
   const receipt = JSON.parse(await fs.readFile(path.join(input.resultDir, 'acceptance.json')));
   assert.equal(receipt.sha256, input.expectedHash);
+});
+
+for (const freshFault of ['query', 'inactive-service']) {
+  test(`fresh boot rejects ${freshFault} without writing a pass`, async t => {
+    const input = await fixture(t);
+    const mock = mockKernel({freshFault});
+    await assert.rejects(acceptance({...input, createKernel: mock.createKernel}), /Guest check failed: fresh-boot/);
+    assert.equal(mock.state.stops, 2);
+    await assert.rejects(fs.access(path.join(input.resultDir, 'acceptance.json')));
+  });
+}
+
+test('acceptance evidence stays private with umask zero', async t => {
+  const input = await fixture(t);
+  const mock = mockKernel();
+  const oldMask = process.umask(0);
+  try { await acceptance({...input, createKernel: mock.createKernel}); }
+  finally { process.umask(oldMask); }
+  assert.equal((await fs.stat(input.resultDir)).mode & 0o777, 0o700);
+  for (const file of await fs.readdir(input.resultDir))
+    assert.equal((await fs.stat(path.join(input.resultDir, file))).mode & 0o777, 0o600, file);
 });
 
 test('wrong image hash prevents kernel creation', async t => {

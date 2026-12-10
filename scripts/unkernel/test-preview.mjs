@@ -85,6 +85,22 @@ test('native and browser SDK pins agree', async () => {
   for (const value of Object.values(SDK.files)) assert.match(value, /^[a-f0-9]{64}$/);
 });
 
+test('preview directories and copied assets stay private with umask zero', async t => {
+  const input = await fixture(t);
+  const oldMask = process.umask(0);
+  try { await preparePreview(input); }
+  finally { process.umask(oldMask); }
+  async function check(directory) {
+    assert.equal((await fs.stat(directory)).mode & 0o777, 0o700, directory);
+    for (const entry of await fs.readdir(directory, {withFileTypes: true})) {
+      const target = path.join(directory, entry.name);
+      if (entry.isDirectory()) await check(target);
+      else assert.equal((await fs.stat(target)).mode & 0o777, 0o600, target);
+    }
+  }
+  await check(input.destination);
+});
+
 test('loopback server serves only verified artifacts with Range and isolation headers', async t => {
   const input = await fixture(t);
   await preparePreview(input);
