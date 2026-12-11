@@ -7,9 +7,13 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
 sh -n scripts/unkernel/guest-proof.sh
 sh -n scripts/unkernel/build.sh
+sh -n scripts/unkernel/build-userspace.sh
 node --check scripts/unkernel/preview/app.mjs
 python3 scripts/unkernel/test-config.py
 python3 scripts/unkernel/test-build.py
 python3 scripts/unkernel/test_source_identity.py
 python3 scripts/unkernel/test-regression.py
-node --test scripts/unkernel/test-runner.mjs scripts/unkernel/test-preview.mjs
+python3 scripts/unkernel/test-userspace.py
+python3 scripts/unkernel/test-userspace-build.py
+node --test scripts/unkernel/test-runner.mjs scripts/unkernel/test-preview.mjs \
+  scripts/unkernel/test-sdk-selection.mjs scripts/unkernel/test-profile-binding.mjs

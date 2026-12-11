@@ -1,0 +1,52 @@
+{
+  "repository": "https://github.com/foundriesio/lmp-manifest",
+  "revision": "4c38e3363014c73df582f0d48e2ae0c8ff68e8e8",
+  "sourceTree": "9ad6aeb6c1d48d6bbf583f126f7a34e73a2b93fa",
+  "purpose": "Publicly known development fixtures only; NO deployment trust",
+  "files": {
+    "spldev.key": {
+      "blob": "f782b4d9b04c96fec36800c266f055730954de4a",
+      "sha256": "c8340fd52a282a0e0843aad66664504dd433e8a0459a721de0a86b052232d9fe"
+    },
+    "spldev.crt": {
+      "blob": "a8eb294573ebbca5ce2d67cd1206f506c16625a7",
+      "sha256": "622548da7b0320fd95c95431942cc431d6a1b759372c7b33f925edea348ea0ab"
+    },
+    "ubootdev.key": {
+      "blob": "d81cc4d7008e621ad76488d4209a376f5666c63a",
+      "sha256": "a418e53cc773a40ed3ff270e8373a8ccb6fa9e960409d77f4b05bc7660b2576a"
+    },
+    "ubootdev.crt": {
+      "blob": "45f3c8a6c5de31028f75880bf3bac109623133c7",
+      "sha256": "b49a822407c0dd694077d3c88c2fc41a0eb7c8c342682d74a1864c18188449cf"
+    },
+    "opteedev.key": {
+      "blob": "5d1b7692371b4e87684885d29efc0c3c5c82439f",
+      "sha256": "68de181b0fb3bcd0004bfd0a934d35d74cee4c3c7d09afa7477103966d6811ba"
+    },
+    "opteedev.crt": {
+      "blob": "70bcb3fd8d288978720397f225c1d90302e76d6c",
+      "sha256": "5bf7ce19103975697a2e6f258a7dd8559281a070aa8d9573da9afc6a48ead767"
+    },
+    "privkey_modsign.pem": {
+      "blob": "7ba6c7cf9698c77d7928a96c70d481f28c2b93c6",
+      "sha256": "6630b6b18637b474e4261a57df94b77829684e750d91e7a2cfda1800c1aaf180"
+    },
+    "x509_modsign.crt": {
+      "blob": "4c3262ae8dbfe28608242ad0744613dc7d35b185",
+      "sha256": "2178ba09049470327492ce8e9c0ece0e1332607374aa7f5afd4258bd93746d7a"
+    },
+    "uefi/DB.key": {
+      "blob": "928512097aabf2237181df9958cc42c46b701ed0",
+      "sha256": "f56d1a65b4e5a42b828d0e310b419d29a9106e7a97f542999f384b7f515c7a64"
+    },
+    "uefi/DB.crt": {
+      "blob": "25e4fe3bf6e6cc42223b713ba4eb293639e3be4b",
+      "sha256": "9b1508fbff0cdedbcdf6da1379e1638afb7330489c664f504a8020a69100cf65"
+    },
+    "tf-a/privkey_ec_prime256v1.pem": {
+      "blob": "a4f67283deb7833690362f6fe79dddeba00bf142",
+      "sha256": "094bcb837742cbaf65d545c3879e82d5fff35d632043943979eb33aa5629aef1"
+    }
+  }
+}

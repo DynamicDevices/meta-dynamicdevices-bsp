@@ -13,11 +13,14 @@ export const SDK_NODE_SHA256 = 'bcea031a6a4d59de33282f7ffa849d9727438c6fd99e9c2a
 // Injection is for host-side unit tests; the CLI always imports the selected SDK.
 export async function acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256 = null,
   sdkAssetCount = 0, sdkVersion = SDK.version, sdkArchiveSha256 = SDK.archiveSha256,
-  sdkManifestSha256 = null}) {
+  sdkManifestSha256 = null, profileBinding = null, finalValidation = async () => {}}) {
   if (!/^[a-f0-9]{64}$/.test(expectedHash || ''))
     throw new Error('Expected image SHA256 must be 64 lowercase hex characters');
   const before = await imageSha256(image);
   if (before !== expectedHash) throw new Error('Image SHA256 mismatch before boot');
+  if (profileBinding && (!['imx8mm-jaguar-dt510', 'imx93-jaguar-eink'].includes(profileBinding.machine) ||
+      profileBinding.imageSha256 !== expectedHash))
+    throw new Error('Profile binding does not match the selected image/MACHINE');
   // Refuse to overwrite evidence from an earlier execution.
   await fs.mkdir(resultDir, {mode: 0o700});
   const boot = [];
@@ -34,12 +37,33 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
     if (result.exitCode !== 0 || (marker && !result.stdout.includes(marker)))
       throw new Error(`Guest check failed: ${name}`);
   };
+  const profileProof = async prefix => {
+    if (!profileBinding) return;
+    const result = await vm.exec('/bin/cat', ['/usr/lib/dd-unkernel-test.json'], {
+      user: 'root', timeout: 10000, maxBuffer: 8192,
+    });
+    await record(prefix + 'profile-identity.txt', result);
+    const identity = JSON.parse(result.stdout);
+    if (identity.schema !== 1 || identity.mode !== 'userspace-test-only' ||
+        identity.machine !== profileBinding.machine || identity.targetArch !== 'aarch64' ||
+        identity.distro !== 'lmp-base' || identity.hardwareAcceptance !== false ||
+        identity.factoryOtaAcceptance !== false ||
+        JSON.stringify(identity.additionalPackages) !== JSON.stringify(profileBinding.additionalPackages))
+      throw new Error('Guest profile identity differs from bound build receipt');
+    if (profileBinding.machine === 'imx8mm-jaguar-dt510') {
+      await record(prefix + 'cpu-gstreamer.txt', await vm.exec('/bin/sh', ['-ec',
+        'gst-launch-1.0 -q videotestsrc num-buffers=3 ! videoconvert ! fakesink'], {
+        user: 'fio', timeout: 30000, maxBuffer: 8192,
+      }));
+    }
+  };
   try {
     vm = await start();
     const input = await fs.readFile(new URL('./guest-proof.sh', import.meta.url), 'utf8');
     await record('guest-proof.txt', await vm.exec('/bin/sh', ['-s'], {
       user: 'root', input, timeout: 150000, maxBuffer: 65536,
     }), 'LMP_SYSTEMD_PROOF_PASS');
+    await profileProof('');
     await record('fio-exec.txt', await vm.exec('/bin/sh', ['-ec',
       'test "$(id -u)" = 1000; test "$(id -g)" = 1000; id'], {
       user: 'fio', timeout: 15000, maxBuffer: 4096,
@@ -57,6 +81,7 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
       user: 'root', timeout: 60000, maxBuffer: 65536,
       input: 'set -eu\ntest ! -e /tmp/briar-lmp-reset-marker\n' + input + '\nprintf "FRESH_LMP_BOOT_PASS\\n"\n',
     }), 'FRESH_LMP_BOOT_PASS');
+    await profileProof('fresh-');
     await record('fresh-fio-exec.txt', await vm.exec('/bin/sh', ['-ec',
       'test "$(id -u)" = 1000; test "$(id -g)" = 1000; test ! -e /tmp/briar-lmp-reset-marker; id'], {
       user: 'fio', timeout: 15000, maxBuffer: 4096,
@@ -74,11 +99,13 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
   }
   const after = await imageSha256(image);
   if (after !== before) throw new Error('Base image changed during acceptance');
+  await finalValidation();
   await fs.writeFile(path.join(resultDir, 'acceptance.json'), JSON.stringify({
     result: 'pass', image: path.basename(image), sha256: after,
     requiredSdk: sdkVersion,
     sdkArchiveSha256,
     sdkManifestSha256,
+    profileBinding,
     verifiedSdkNodeEntrySha256: sdkNodeSha256,
     verifiedSdkAssetCount: sdkAssetCount,
     sdkVerification: sdkAssetCount ? 'pinned SDK files and licences checked by CLI before import' : 'injected test interface; no SDK verification',

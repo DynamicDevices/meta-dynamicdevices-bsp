@@ -66,6 +66,43 @@ The image embeds `/usr/lib/dd-unkernel-test.json` to identify its MACHINE,
 requested extra packages and explicit lack of hardware/factory acceptance.
 That marker is not a build receipt or proof that any runtime test passed.
 
+Native profile acceptance is implemented separately by
+`scripts/unkernel/accept-userspace.mjs`. It requires an independent expected
+source commit and image hash, verifies the clean image-source checkout and
+actual dependency snapshot, resolved environment, selected profile and package
+manifest hashes, and records the clean acceptance-harness source separately.
+It checks the embedded board identity before and after reset. DT510 additionally
+runs a CPU-only GStreamer pipeline twice; this is not HDMI/DRM/KMS acceptance.
+Source bindings are checked again before writing a pass receipt. Host-side
+fixtures exercise the complete binding and rejection paths; real profile runtime qualification remains
+pending. Browser acceptance is a separate required check, not implied by this CLI.
+
+## Signing inputs for isolated metadata tests
+
+Real i.MX93 metadata parsing requires signing-key inputs even for this separate
+userspace image. The first preflight failed on missing factory-keys/spldev.key.
+Do not disable signing checks, mask recipes, use placeholder files, or export
+factory-unique keys to make that failure disappear.
+
+With explicit scoped approval, an isolated test build may use shared public
+LmP development fixtures from conf/keys at the independently pinned upstream
+revision, with exact Git blob/SHA256 evidence and private staging. These files
+are NOT factory-unique signing keys. Any signatures made with them offer no
+deployment trust: no resulting boot/signing artifact may reach a device or be
+claimed as factory, OTA or secure-boot acceptance. Normal machine/factory
+configurations retain their original signing inputs. The fixture selection and
+per-file hashes must accompany actual build/test receipts; a filesystem path
+named factory-keys alone says nothing about the trust of its contents.
+
+`scripts/unkernel/public-test-inputs.json` pins the shared public fixture source,
+tree, Git blobs and file hashes; it contains no key bytes. The build wrapper
+requires these staged fixtures, verifies the resolved signing paths stay in the
+dedicated test directory, and checks every fixture before and after the image
+build. `build.json` includes the descriptor hash, exact file identities and
+`deploymentTrust: false`. Native acceptance checks that binding against the
+clean image-source descriptor and saved environment. Older receipts without
+this binding are not accepted as complete profile evidence.
+
 Retain an independent normal-machine metadata baseline to prove isolation.
 Compare like-for-like normal configurations, not the deliberately different
 userspace test image against a production image.

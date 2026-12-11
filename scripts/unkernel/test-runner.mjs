@@ -55,7 +55,8 @@ async function fixture(t) {
   return {image, expectedHash: await imageSha256(image), resultDir: path.join(dir, 'results')};
 }
 
-function mockKernel({failAt = -1, mutate, omitMarkers = false, failStop = false, freshFault} = {}) {
+function mockKernel({failAt = -1, mutate, omitMarkers = false, failStop = false, freshFault,
+  profileIdentity = null, pipelineFailure = false} = {}) {
   const state = {starts: 0, stops: 0, calls: []};
   return {state, createKernel: async options => {
     state.starts++;
@@ -66,6 +67,10 @@ function mockKernel({failAt = -1, mutate, omitMarkers = false, failStop = false,
     return {
       exec: async (file, args, settings) => {
         state.calls.push({file, args, settings});
+        if (file === '/bin/cat' && profileIdentity)
+          return {exitCode: 0, stdout: JSON.stringify(profileIdentity), stderr: ''};
+        if (args.some(arg => arg.includes('gst-launch-1.0')))
+          return {exitCode: pipelineFailure ? 1 : 0, stdout: '', stderr: ''};
         if (mutate) await mutate();
         if (state.calls.length === 4 && freshFault) {
           const fragment = settings.input.slice(settings.input.indexOf('failed_units='),
@@ -86,6 +91,45 @@ function mockKernel({failAt = -1, mutate, omitMarkers = false, failStop = false,
     };
   }};
 }
+
+test('board profile identity and CPU pipeline are checked again after reset', async t => {
+  const input = await fixture(t);
+  const identity = {schema: 1, mode: 'userspace-test-only', machine: 'imx8mm-jaguar-dt510',
+    targetArch: 'aarch64', distro: 'lmp-base', additionalPackages: ['gstreamer1.0'],
+    hardwareAcceptance: false, factoryOtaAcceptance: false};
+  const profileBinding = {machine: identity.machine, imageSha256: input.expectedHash,
+    additionalPackages: identity.additionalPackages};
+  const mock = mockKernel({profileIdentity: identity});
+  await acceptance({...input, createKernel: mock.createKernel, profileBinding});
+  assert.equal(mock.state.calls.filter(call => call.file === '/bin/cat').length, 2);
+  assert.equal(mock.state.calls.filter(call => call.args.some(arg => arg.includes('gst-launch-1.0'))).length, 2);
+  const receipt = JSON.parse(await fs.readFile(path.join(input.resultDir, 'acceptance.json'), 'utf8'));
+  assert.equal(receipt.profileBinding.machine, identity.machine);
+});
+
+test('wrong board marker or failed CPU pipeline cannot leave a pass receipt', async t => {
+  for (const failure of ['identity', 'pipeline']) {
+    const input = await fixture(t);
+    const identity = {schema: 1, mode: 'userspace-test-only', machine: 'imx8mm-jaguar-dt510',
+      targetArch: 'aarch64', distro: 'lmp-base', additionalPackages: [],
+      hardwareAcceptance: false, factoryOtaAcceptance: false};
+    const binding = {machine: identity.machine, imageSha256: input.expectedHash, additionalPackages: []};
+    if (failure === 'identity') identity.machine = 'imx93-jaguar-eink';
+    const mock = mockKernel({profileIdentity: identity, pipelineFailure: failure === 'pipeline'});
+    await assert.rejects(acceptance({...input, createKernel: mock.createKernel, profileBinding: binding}));
+    await assert.rejects(fs.stat(path.join(input.resultDir, 'acceptance.json')), {code: 'ENOENT'});
+    assert.equal(mock.state.stops, 1);
+  }
+});
+
+test('failed final source validation prevents an otherwise successful native pass', async t => {
+  const input = await fixture(t);
+  const mock = mockKernel();
+  await assert.rejects(acceptance({...input, createKernel: mock.createKernel,
+    finalValidation: async () => { throw new Error('source changed'); }}), /source changed/);
+  assert.equal(mock.state.stops, 2);
+  await assert.rejects(fs.stat(path.join(input.resultDir, 'acceptance.json')), {code: 'ENOENT'});
+});
 
 test('selected SDK identity is recorded without claiming injected mocks verified an SDK', async t => {
   const input = await fixture(t);

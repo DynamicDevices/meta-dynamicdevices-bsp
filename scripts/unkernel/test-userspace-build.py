@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Fake-kas wrapper tests, never real metadata/tasks. Assisted-by: Briar."""
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,9 @@ import unittest
 from test_source_identity import MOCK_GIT
 
 SOURCE = Path(__file__).parent
+spec = importlib.util.spec_from_file_location('test_signing_inputs', SOURCE / 'signing-inputs.py')
+signing = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(signing)
 MOCK_KAS = '''import json, os, pathlib, sys
 args = sys.argv[1:]
 mask = os.umask(0); os.umask(mask)
@@ -43,7 +47,8 @@ class ProfileBuildTests(unittest.TestCase):
         scripts = self.checkout / 'scripts/unkernel'
         scripts.mkdir(parents=True)
         for name in ('build-userspace.sh', 'private-workspace.py', 'source_identity.py',
-                     'check-config.py', 'check-userspace-config.py', 'dependency-identity.py'):
+                     'check-config.py', 'check-userspace-config.py', 'dependency-identity.py',
+                     'signing-inputs.py'):
             shutil.copyfile(SOURCE / name, scripts / name)
         self.runner = scripts / 'build-userspace.sh'
         self.machine = 'imx93-jaguar-eink'
@@ -73,6 +78,20 @@ class ProfileBuildTests(unittest.TestCase):
             'KAS_WORK_DIR': str(self.checkout), 'KAS_REPO_REF_DIR': str(self.root / 'repo-cache'),
             'BRIAR_GIT': str(self.root / 'mock-git'),
             'UNKERNEL_PRIVATE_WORKSPACE': str(self.root), 'MOCK_CALLS': str(self.calls)}
+        fixtures = Path(self.env['KAS_BUILD_DIR']) / 'conf/factory-keys'
+        fixtures.mkdir(parents=True)
+        self.fixture_descriptor = {'repository': 'fixture-not-a-real-repository',
+            'revision': 'a' * 40, 'sourceTree': 'b' * 40,
+            'files': {}}
+        for variable, name in signing.SIGNING_FILES.items():
+            target = fixtures / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b'public fake key for host tests only')
+            self.values[variable] = str(target)
+            self.fixture_descriptor['files'][name] = {'blob': 'c' * 40,
+                'sha256': hashlib.sha256(target.read_bytes()).hexdigest()}
+        self.values['UEFI_SIGN_KEYDIR'] = str(fixtures / 'uefi')
+        (scripts / 'public-test-inputs.json').write_text(json.dumps(self.fixture_descriptor))
 
     def run_wrapper(self, mode='image', machine=None):
         env = self.env | {'MOCK_ENV': '\n'.join(f'{k}="{v}"' for k, v in self.values.items())}
@@ -97,6 +116,24 @@ class ProfileBuildTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('build', self.calls.read_text())
         self.assertFalse((self.results / 'build.json').exists())
+
+    def test_changed_public_fixture_never_reaches_build(self):
+        (Path(self.env['KAS_BUILD_DIR']) / 'conf/factory-keys/spldev.key').write_text('changed')
+        self.assertNotEqual(self.run_wrapper().returncode, 0)
+        self.assertNotIn('build', self.calls.read_text())
+        self.assertFalse((self.results / 'build.json').exists())
+
+    def test_external_signing_input_never_reaches_build(self):
+        self.values['OPTEE_TA_SIGN_KEY'] = '/external/not-authorised.key'
+        self.assertNotEqual(self.run_wrapper().returncode, 0)
+        self.assertNotIn('build', self.calls.read_text())
+
+    def test_symlinked_public_fixture_never_reaches_build(self):
+        target = Path(self.values['SIGNING_UBOOT_SPL_SIGN_KEY'])
+        target.unlink()
+        target.symlink_to(Path(self.values['SIGNING_UBOOT_SIGN_KEY']))
+        self.assertNotEqual(self.run_wrapper().returncode, 0)
+        self.assertNotIn('build', self.calls.read_text())
 
     def test_normal_and_other_profile_directories_refused_before_kas(self):
         for name in ('build', 'production', 'unkernel-test-imx8mm-jaguar-dt510'):
