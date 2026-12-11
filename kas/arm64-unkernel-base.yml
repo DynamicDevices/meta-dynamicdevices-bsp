@@ -1,7 +1,7 @@
 header:
   version: 14
 
-machine: unkernel-lmp
+machine: arm64-unkernel
 distro: lmp-base
 target: dd-unkernel-lmp-image
 
@@ -107,7 +107,7 @@ repos:
       meta-yocto-bsp:
 
 local_conf_header:
-  unkernel-lmp: |
+  arm64-unkernel: |
     BB_NUMBER_THREADS = "1"
     BB_NUMBER_PARSE_THREADS = "2"
     PARALLEL_MAKE = "-j 2"

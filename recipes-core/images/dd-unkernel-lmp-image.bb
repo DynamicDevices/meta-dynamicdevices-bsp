@@ -3,7 +3,7 @@ require recipes-core/images/core-image-minimal.bb
 SUMMARY = "Standalone LmP base userspace for unkernel verification"
 DESCRIPTION = "A virtual BSP integration test, not a factory image or Docker/OTA acceptance. Select DISTRO=lmp-base."
 LICENSE = "MIT"
-COMPATIBLE_MACHINE = "^unkernel-lmp$"
+COMPATIBLE_MACHINE = "^arm64-unkernel$"
 inherit features_check
 REQUIRED_DISTRO_FEATURES = "pam systemd"
 IMAGE_INSTALL:append = " dd-unkernel-runtime"

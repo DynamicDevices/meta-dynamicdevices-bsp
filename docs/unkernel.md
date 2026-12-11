@@ -1,8 +1,13 @@
 # Standalone unkernel LmP target
 
-Experimental ARM64 virtual userspace target: `MACHINE=unkernel-lmp`,
+Experimental ARM64 virtual userspace target: `MACHINE=arm64-unkernel`,
 `DISTRO=lmp-base`, image `dd-unkernel-lmp-image`. This is not a hardware BSP,
 factory identity, OTA target or replacement for physical-machine tests.
+
+For opt-in tests retaining a physical DD MACHINE, see
+[machine-derived userspace profiles](unkernel-userspace.md).
+The reference was renamed from `unkernel-lmp` to `arm64-unkernel`; historical
+receipts below predate that rename and do not qualify the new source/profiles.
 
 The selected integration baseline is Scarthgap: meta-lmp
 `d176612d7fc811bb8f511fcaa06dc617513c0eb5`, OE-core
@@ -254,7 +259,7 @@ existing accepted preview until an explicitly selected replacement is ready.
 From this repository on the approved builder, use:
 
 ```sh
-kas build kas/unkernel-lmp-base.yml
+kas build kas/arm64-unkernel-base.yml
 ```
 
 For guarded preflight followed by that exact kas build command, use
@@ -345,7 +350,7 @@ mkdir -m 0700 "$REGRESSION_RESULTS"
 REGRESSION_MANIFEST="$REGRESSION_RESULTS/manifest.yml"
 BASELINE_ENV="$REGRESSION_RESULTS/baseline.env"
 CANDIDATE_ENV="$REGRESSION_RESULTS/candidate.env"
-cat kas/unkernel-lmp-base.yml > "$REGRESSION_MANIFEST"
+cat kas/arm64-unkernel-base.yml > "$REGRESSION_MANIFEST"
 python3 scripts/unkernel/source_identity.py "$BASELINE_BSP" --expected "$BASELINE_REVISION" > "$REGRESSION_RESULTS/baseline-source.json"
 KAS_BUILD_DIR="$BASELINE_BUILD" kas shell "$REGRESSION_MANIFEST:$BASELINE_OVERRIDE" -c 'bitbake -e -b "/openembedded-core/meta/recipes-core/images/core-image-minimal[.]bb$"' > "$BASELINE_ENV"
 python3 scripts/unkernel/source_identity.py "$BASELINE_BSP" --expected "$BASELINE_REVISION" > "$REGRESSION_RESULTS/baseline-source-after.json"

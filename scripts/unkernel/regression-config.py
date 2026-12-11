@@ -13,7 +13,7 @@ from source_identity import source_identity
 
 
 def configuration(machine, bsp_source, expected_revision):
-    if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', machine) or machine == 'unkernel-lmp':
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', machine) or machine == 'arm64-unkernel':
         raise ValueError('Select an existing physical MACHINE, not the virtual target')
     source = Path(bsp_source).resolve(strict=True)
     if not source.is_dir() or not (source / 'conf/machine' / (machine + '.conf')).is_file():

@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Source-contract tests only; not BitBake, image or runtime acceptance.
+
+Assisted-by: Briar.
+"""
+from pathlib import Path
+import re
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[2]
+CLASS = ROOT / 'classes/dd-unkernel-userspace.bbclass'
+
+
+class SkipRecipe(Exception):
+    pass
+
+
+class Data:
+    def __init__(self, **values):
+        self.values = values
+
+    def getVar(self, name):
+        return self.values.get(name)
+
+
+def block(name):
+    source = CLASS.read_text()
+    prefix = 'python ' + name if name else 'python'
+    found = re.search('^' + re.escape(prefix) + r' \(\) \{\n(.*?)^\}',
+                      source, re.M | re.S)
+    if not found:
+        raise AssertionError('Missing Python metadata block: ' + name)
+    namespace = {}
+    exec('def run(d, bb):\n' + found.group(1), namespace)
+    return namespace['run']
+
+
+class UserspaceTests(unittest.TestCase):
+    def guard(self, **changes):
+        values = dict(DD_UNKERNEL_USERSPACE_TEST='1', DISTRO='lmp-base',
+                      TARGET_ARCH='aarch64')
+        values.update(changes)
+        return block('')(Data(**values), SimpleNamespace(parse=SimpleNamespace(SkipRecipe=SkipRecipe)))
+
+    def test_explicit_aarch64_profile(self):
+        self.guard()
+
+    def test_no_implicit_enablement(self):
+        for value in (None, '', '0', 'true'):
+            with self.subTest(value=value), self.assertRaises(SkipRecipe):
+                self.guard(DD_UNKERNEL_USERSPACE_TEST=value)
+
+    def test_factory_distro_is_not_relabelled(self):
+        with self.assertRaises(SkipRecipe):
+            self.guard(DISTRO='lmp')
+
+    def test_other_architectures_are_not_claimed(self):
+        for arch in ('arm', 'x86_64', None):
+            with self.subTest(arch=arch), self.assertRaises(SkipRecipe):
+                self.guard(TARGET_ARCH=arch)
+
+    def test_image_does_not_override_board_security_or_kernel(self):
+        source = CLASS.read_text()
+        assignments = re.findall(r'^([A-Za-z0-9_:/.+-]+)\s*(?:\?=|=|\+=)', source, re.M)
+        for key in assignments:
+            self.assertFalse(key.startswith(('MACHINE_', 'PREFERRED_PROVIDER_',
+                                             'KERNEL_', 'DISTRO_FEATURES', 'SKIP_RECIPE')))
+        recipe = (ROOT / 'recipes-core/images/dd-unkernel-userspace-image.bb').read_text()
+        self.assertIn('inherit core-image dd-unkernel-userspace', recipe)
+        self.assertNotRegex(recipe, re.compile(r'^\s*(?:require|inherit).*core-image-minimal', re.M))
+
+    def test_identity_records_real_machine_and_limits(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / 'usr/lib').mkdir(parents=True)
+            values = dict(IMAGE_ROOTFS=directory, MACHINE='imx93-jaguar-eink',
+                          TARGET_ARCH='aarch64', DISTRO='lmp-base',
+                          DD_UNKERNEL_USERSPACE_PACKAGES='one two')
+            block('dd_unkernel_test_identity')(Data(**values), None)
+            receipt = json.loads((Path(directory) / 'usr/lib/dd-unkernel-test.json').read_text())
+            self.assertEqual(receipt['machine'], 'imx93-jaguar-eink')
+            self.assertEqual(receipt['additionalPackages'], ['one', 'two'])
+            self.assertIs(receipt['hardwareAcceptance'], False)
+            self.assertIs(receipt['factoryOtaAcceptance'], False)
+
+    def test_profiles_keep_real_machine_and_explicit_test_target(self):
+        for machine in ('imx8mm-jaguar-dt510', 'imx93-jaguar-eink'):
+            with self.subTest(machine=machine):
+                source = (ROOT / f'kas/unkernel-tests/{machine}.yml').read_text()
+                self.assertIn(f'machine: {machine}\n', source)
+                self.assertIn('target: dd-unkernel-userspace-image\n', source)
+                self.assertIn('DD_UNKERNEL_USERSPACE_TEST = "1"', source)
+                self.assertIn('../arm64-unkernel-base.yml', source)
+                self.assertTrue((ROOT / f'conf/machine/{machine}.conf').is_file())
+
+
+if __name__ == '__main__':
+    unittest.main()

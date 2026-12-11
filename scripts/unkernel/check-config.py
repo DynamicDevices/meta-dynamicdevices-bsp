@@ -36,7 +36,7 @@ def require(values, key, expected):
 
 def check_virtual(values):
     for key, expected in {
-        'MACHINE': 'unkernel-lmp', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
+        'MACHINE': 'arm64-unkernel', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
         'VIRTUAL-RUNTIME_init_manager': 'systemd',
         'PREFERRED_PROVIDER_virtual/kernel': 'linux-dummy',
         'SERIAL_CONSOLES': '', 'USE_VT': '0', 'MACHINE_FEATURES': '',
@@ -55,7 +55,7 @@ def check_virtual(values):
 
 
 def check_regression(values, baseline):
-    if not values.get('MACHINE') or values['MACHINE'] == 'unkernel-lmp':
+    if not values.get('MACHINE') or values['MACHINE'] == 'arm64-unkernel':
         raise ValueError('Regression comparison requires an existing physical MACHINE')
     require(values, 'DISTRO', 'lmp-base')
     # Equal sparse/failed dumps are not evidence of unchanged metadata.

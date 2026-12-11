@@ -16,7 +16,7 @@ on:
       - 'scripts/test-display-bootargs-slre.py'
       - 'scripts/display-bootargs-slre-probe.c'
       - 'scripts/unkernel/**'
-      - 'kas/unkernel-lmp-base.yml'
+      - 'kas/arm64-unkernel-base.yml'
       - 'docs/unkernel.md'
       - 'recipes-bsp/u-boot/u-boot-ostree-scr-fit/display-bootargs.cmd'
       - '.github/workflows/yocto-lens.yml'

@@ -1,0 +1,14 @@
+header:
+  version: 14
+  includes:
+    - ../arm64-unkernel-base.yml
+
+machine: imx8mm-jaguar-dt510
+target: dd-unkernel-userspace-image
+
+# Use a separate approved-remote KAS_BUILD_DIR for this MACHINE/profile.
+local_conf_header:
+  dd-unkernel-userspace-test: |
+    DD_UNKERNEL_USERSPACE_TEST = "1"
+    # CPU-only pipeline probes, not the board's DRM/KMS/HDMI diagnostic.
+    DD_UNKERNEL_USERSPACE_PACKAGES = "gstreamer1.0 gstreamer1.0-tools gstreamer1.0-plugins-base-videotestsrc gstreamer1.0-plugins-base-videoconvertscale"

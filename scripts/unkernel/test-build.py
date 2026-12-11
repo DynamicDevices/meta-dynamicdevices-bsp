@@ -32,10 +32,10 @@ if args == ['--version']:
 elif args[0] == 'shell':
     print(os.environ['MOCK_ENV'])
 elif args[0] == 'build':
-    deploy = pathlib.Path(os.environ['KAS_BUILD_DIR']) / 'tmp/deploy/images/unkernel-lmp'
+    deploy = pathlib.Path(os.environ['KAS_BUILD_DIR']) / 'tmp/deploy/images/arm64-unkernel'
     deploy.mkdir(parents=True)
-    (deploy / 'dd-unkernel-lmp-image-unkernel-lmp.rootfs.ext4').write_bytes(b'fake image')
-    (deploy / 'dd-unkernel-lmp-image-unkernel-lmp.rootfs.manifest').write_text('fake package')
+    (deploy / 'dd-unkernel-lmp-image-arm64-unkernel.rootfs.ext4').write_bytes(b'fake image')
+    (deploy / 'dd-unkernel-lmp-image-arm64-unkernel.rootfs.manifest').write_text('fake package')
 else:
     sys.exit(2)
 '''
@@ -43,7 +43,7 @@ else:
 
 class BuildWrapperTests(unittest.TestCase):
     def test_native_compiler_memory_flags_are_recipe_scoped(self):
-        manifest = RUNNER.parents[2] / 'kas/unkernel-lmp-base.yml'
+        manifest = RUNNER.parents[2] / 'kas/arm64-unkernel-base.yml'
         text = manifest.read_text()
         self.assertIn('PARALLEL_MAKE:pn-clang-native = "-j 1"', text)
         self.assertIn('CXXFLAGS:remove:pn-clang-native = "-pipe"', text)
@@ -71,7 +71,7 @@ class BuildWrapperTests(unittest.TestCase):
         git.write_text(f'#!{sys.executable}\n' + MOCK_GIT)
         git.chmod(0o755)
         self.calls = self.root / 'calls.jsonl'
-        values = {'MACHINE': 'unkernel-lmp', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
+        values = {'MACHINE': 'arm64-unkernel', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
                   'VIRTUAL-RUNTIME_init_manager': 'systemd',
                   'PREFERRED_PROVIDER_virtual/kernel': 'linux-dummy',
                   'SERIAL_CONSOLES': '', 'USE_VT': '0', 'MACHINE_FEATURES': '',
@@ -166,7 +166,7 @@ class BuildWrapperTests(unittest.TestCase):
         result = self.run_wrapper('image')
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
-        self.assertEqual(calls[-1], ['build', 'kas/unkernel-lmp-base.yml'])
+        self.assertEqual(calls[-1], ['build', 'kas/arm64-unkernel-base.yml'])
         self.assertEqual((self.results / 'dd-unkernel-lmp-image.ext4').read_bytes(), b'fake image')
         self.assertEqual((self.results / 'image.sha256').read_text().split()[0], hashlib.sha256(b'fake image').hexdigest())
         receipt = json.loads((self.results / 'build.json').read_text())

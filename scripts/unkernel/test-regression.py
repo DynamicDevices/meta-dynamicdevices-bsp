@@ -44,7 +44,7 @@ class RegressionConfigTests(unittest.TestCase):
         self.assertEqual(data['repos'], {'meta-dynamicdevices-bsp': {'path': str(self.source)}})
 
     def test_no_virtual_missing_or_path_injected_machine(self):
-        for machine in ['unkernel-lmp', 'missing', '../physical', 'physical;false']:
+        for machine in ['arm64-unkernel', 'missing', '../physical', 'physical;false']:
             with self.subTest(machine=machine), self.assertRaises(ValueError):
                 module.configuration(machine, self.source, 'a' * 40)
 
@@ -72,7 +72,7 @@ class DocumentedCaptureTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / 'kas').mkdir()
-        (self.root / 'kas/unkernel-lmp-base.yml').write_text('fixture manifest\n')
+        (self.root / 'kas/arm64-unkernel-base.yml').write_text('fixture manifest\n')
         tools = self.root / 'bin'
         tools.mkdir()
         kas = tools / 'kas'

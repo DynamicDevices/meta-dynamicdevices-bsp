@@ -16,7 +16,7 @@ spec.loader.exec_module(guard)
 
 class ConfigTests(unittest.TestCase):
     def virtual(self):
-        return {'MACHINE': 'unkernel-lmp', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
+        return {'MACHINE': 'arm64-unkernel', 'DISTRO': 'lmp-base', 'LMP_USER': 'fio',
                 'VIRTUAL-RUNTIME_init_manager': 'systemd',
                 'PREFERRED_PROVIDER_virtual/kernel': 'linux-dummy',
                 'SERIAL_CONSOLES': '', 'USE_VT': '0', 'MACHINE_FEATURES': '',

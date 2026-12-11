@@ -2,7 +2,8 @@ SUMMARY = "Systemd integration for the disposable unkernel LmP machine"
 DESCRIPTION = "Start unkernel's injected runtime and SDK transport. The SDK supplies kwbox and /usr/lib/kw at boot; neither belongs in this rootfs."
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
-COMPATIBLE_MACHINE = "^unkernel-lmp$"
+COMPATIBLE_MACHINE = "${@'.*' if d.getVar('DD_UNKERNEL_USERSPACE_TEST') == '1' else '^arm64-unkernel$'}"
+COMPATIBLE_HOST = "aarch64.*-linux"
 
 SRC_URI = "file://unkernel-runtime.service file://unkernel-tty.service file://volatile-journal.conf"
 # Scarthgap unpacks file:// sources in WORKDIR, not the newer UNPACKDIR.
