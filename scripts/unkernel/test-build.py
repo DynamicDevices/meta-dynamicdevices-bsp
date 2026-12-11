@@ -5,13 +5,16 @@
 Assisted-by: Briar.
 """
 import hashlib
+import importlib.util
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from test_source_identity import MOCK_GIT
 
 RUNNER = Path(__file__).with_name('build.sh')
@@ -20,6 +23,10 @@ import json, os, pathlib, sys
 args = sys.argv[1:]
 with open(os.environ['MOCK_CALLS'], 'a') as log:
     log.write(json.dumps(args) + '\\n')
+mask = os.umask(0)
+os.umask(mask)
+expected = 0o077 if args == ['--version'] else 0o022
+assert mask == expected, (args, oct(mask))
 if args == ['--version']:
     print('kas fixture, not a real build')
 elif args[0] == 'shell':
@@ -51,6 +58,12 @@ class BuildWrapperTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        self.root.chmod(0o700)
+        scripts = self.root / 'checkout/scripts/unkernel'
+        scripts.mkdir(parents=True)
+        for name in ('build.sh', 'private-workspace.py', 'source_identity.py', 'check-config.py'):
+            shutil.copyfile(RUNNER.with_name(name), scripts / name)
+        self.runner = scripts / 'build.sh'
         kas = self.root / 'kas'
         kas.write_text(f'#!{sys.executable}\n' + MOCK)
         kas.chmod(0o755)
@@ -72,11 +85,12 @@ class BuildWrapperTests(unittest.TestCase):
             'MOCK_ENV': '\n'.join(f'{key}="{value}"' for key, value in values.items()),
             'KAS_BUILD_DIR': str(self.root / 'build'),
             'BRIAR_GIT': str(git),
+            'UNKERNEL_PRIVATE_WORKSPACE': str(self.root),
         }
         self.results = self.root / 'results'
 
     def run_wrapper(self, mode, umask=0o022):
-        return subprocess.run(['sh', str(RUNNER), mode, str(self.results)],
+        return subprocess.run(['sh', str(self.runner), mode, str(self.results)],
                               env=self.environment, capture_output=True, text=True, umask=umask)
 
     def test_environment_stays_private_with_permissive_caller_umask(self):
@@ -84,6 +98,50 @@ class BuildWrapperTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.results.stat().st_mode & 0o777, 0o700)
         self.assertEqual((self.results / 'image.env').stat().st_mode & 0o777, 0o600)
+
+    def test_hostile_inherited_mask_and_all_private_receipts(self):
+        result = self.run_wrapper('image', umask=0o777)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.results.stat().st_mode & 0o777, 0o700)
+        for path in self.results.iterdir():
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600, path.name)
+
+    def test_missing_boundary_is_rejected(self):
+        del self.environment['UNKERNEL_PRIVATE_WORKSPACE']
+        self.assertNotEqual(self.run_wrapper('image').returncode, 0)
+        self.assertFalse(self.calls.exists())
+
+    def test_permissive_boundary_is_rejected(self):
+        self.root.chmod(0o755)
+        self.assertNotEqual(self.run_wrapper('image').returncode, 0)
+        self.assertFalse(self.calls.exists())
+
+    def test_symlinked_boundary_is_rejected(self):
+        link = self.root / 'alias'
+        link.symlink_to(self.root, target_is_directory=True)
+        self.environment['UNKERNEL_PRIVATE_WORKSPACE'] = str(link)
+        self.assertNotEqual(self.run_wrapper('image').returncode, 0)
+        self.assertFalse(self.calls.exists())
+
+    def test_build_outside_boundary_is_rejected(self):
+        self.environment['KAS_BUILD_DIR'] = '/outside-private-workspace/build'
+        self.assertNotEqual(self.run_wrapper('image').returncode, 0)
+        self.assertFalse(self.calls.exists())
+
+    def test_wrong_owner_is_rejected(self):
+        spec = importlib.util.spec_from_file_location('boundary', RUNNER.with_name('private-workspace.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with patch.object(module.os, 'geteuid', return_value=os.geteuid() + 1):
+            with self.assertRaisesRegex(ValueError, 'current identity'):
+                module.check(str(self.root), [str(self.results)])
+
+    def test_symlinked_build_path_is_rejected(self):
+        link = self.root / 'build-link'
+        link.symlink_to(self.root, target_is_directory=True)
+        self.environment['KAS_BUILD_DIR'] = str(link / 'build')
+        self.assertNotEqual(self.run_wrapper('image').returncode, 0)
+        self.assertFalse(self.calls.exists())
 
     def test_dirty_source_is_rejected_before_kas(self):
         self.environment['MOCK_GIT_DIRTY'] = ' M source'

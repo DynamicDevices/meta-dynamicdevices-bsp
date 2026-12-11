@@ -261,6 +261,21 @@ For guarded preflight followed by that exact kas build command, use
 `sh scripts/unkernel/build.sh image "$NEW_RESULTS_DIRECTORY"` from an approved
 builder checkout. `preflight` instead of `image` stops after resolving/checking
 metadata. The results parent must exist and the new directory must not.
+Set `UNKERNEL_PRIVATE_WORKSPACE` to an existing absolute, non-symlinked
+directory owned by the build user's UID/GID with mode `0700`. The checkout,
+results, `KAS_WORK_DIR`, `KAS_BUILD_DIR` and `KAS_REPO_REF_DIR` must remain
+inside that boundary, without symlinked path components. The wrapper rejects
+an absent or unsafe boundary before invoking kas. Infrastructure provisioning
+must establish this protection; the portable wrapper never changes ownership
+or permissions of existing directories.
+
+The outer shell keeps `umask 077`; only kas shell/build children get `022`,
+as required by OE-core sanity. Environment redirection stays outside those
+children. New result directories are `0700`, collected images and private
+environment/receipt files `0600`. Build-internal files may be `0644`/`0755`
+behind the private boundary. Root and same-UID processes still have access;
+copying build files outside it loses that protection. Do not disable sanity,
+globally change the wrapper mask, or publish private environment dumps.
 `KAS_BUILD_DIR` may select a separate absolute build directory; kas and the
 collector must use the same value. Record the selected kas/tool dependency
 versions and package hashes. The successful infra preflight used kas 4.8.2 in

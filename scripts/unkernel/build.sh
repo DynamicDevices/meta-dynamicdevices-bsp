@@ -7,17 +7,21 @@ set -eu
 umask 077
 case ${1:-} in preflight|image) mode=$1 ;; *) echo 'Usage: build.sh preflight|image NEW_RESULTS_DIRECTORY' >&2; exit 2 ;; esac
 test "$#" -eq 2
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+# Validate raw paths before realpath can hide an unexpected symlink.
+python3 "$root/scripts/unkernel/private-workspace.py" "$0" "$root" "$2" \
+  "${KAS_BUILD_DIR:-$root/build}" "${KAS_WORK_DIR:-$root}" \
+  "${KAS_REPO_REF_DIR:-$root}"
 results=$(realpath -m "$2")
 test ! -e "$results"
 mkdir "$results"
-root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
 python3 scripts/unkernel/source_identity.py "$root" > "$results/source.json"
 command -v kas >/dev/null
 kas --version > "$results/kas-version.txt"
 # Keep the full environment private. Never evaluate a saved environment as shell.
 printf 'BUILD_PHASE=kas-resolve\n'
-kas shell kas/unkernel-lmp-base.yml -c 'bitbake -e dd-unkernel-lmp-image' \
+(umask 022; exec kas shell kas/unkernel-lmp-base.yml -c 'bitbake -e dd-unkernel-lmp-image') \
   > "$results/image.env"
 python3 scripts/unkernel/check-config.py "$results/image.env" \
   > "$results/resolved-config.json"
@@ -26,14 +30,14 @@ cmp "$results/source.json" "$results/source-after-preflight.json"
 printf 'PREFLIGHT=kas-lmp-base-systemd-ext4\n'
 if [ "$mode" = preflight ]; then exit 0; fi
 printf 'BUILD_PHASE=kas-image\n'
-kas build kas/unkernel-lmp-base.yml
+(umask 022; exec kas build kas/unkernel-lmp-base.yml)
 python3 scripts/unkernel/source_identity.py "$root" > "$results/source-after-build.json"
 cmp "$results/source.json" "$results/source-after-build.json"
 deploy=${KAS_BUILD_DIR:-$root/build}/tmp/deploy/images/unkernel-lmp
 image=$deploy/dd-unkernel-lmp-image-unkernel-lmp.rootfs.ext4
 if [ ! -s "$image" ]; then image=$deploy/dd-unkernel-lmp-image-unkernel-lmp.ext4; fi
 test -s "$image"
-install -m 0644 "$image" "$results/dd-unkernel-lmp-image.ext4"
+install -m 0600 "$image" "$results/dd-unkernel-lmp-image.ext4"
 (cd "$results" && sha256sum dd-unkernel-lmp-image.ext4 > image.sha256)
 python3 - "$results" <<'PY'
 import json, pathlib, sys
