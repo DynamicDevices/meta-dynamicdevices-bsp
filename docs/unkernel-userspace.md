@@ -16,6 +16,9 @@ Initial profiles:
 These are source profiles, not qualified images. Resolved metadata, real
 builds, package manifests and actual affected runtime tests are still required.
 The DT510 profile does not select the hardware-only `dt510-hdmi-test` program.
+On the pinned Scarthgap GStreamer recipe, `gst-launch-1.0` is in the main
+`gstreamer1.0` package with its `tools` option enabled; there is no separate
+`gstreamer1.0-tools` package. The test profile explicitly retains that option.
 The E-Ink profile currently makes no application-specific test claim. Add each
 compatible service/package and its real test explicitly before claiming it.
 

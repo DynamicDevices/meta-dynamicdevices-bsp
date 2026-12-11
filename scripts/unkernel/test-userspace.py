@@ -40,6 +40,15 @@ def block(name):
 
 
 class UserspaceTests(unittest.TestCase):
+    def test_dt510_selects_scarthgap_gstreamer_tools_in_main_package(self):
+        import yaml
+        profile = yaml.safe_load((ROOT / 'kas/unkernel-tests/imx8mm-jaguar-dt510.yml').read_text())
+        config = profile['local_conf_header']['dd-unkernel-userspace-test']
+        packages = re.search(r'^DD_UNKERNEL_USERSPACE_PACKAGES = "([^"]+)"$', config, re.M).group(1).split()
+        self.assertEqual(set(packages), {'gstreamer1.0', 'gstreamer1.0-plugins-base-videotestsrc',
+                                        'gstreamer1.0-plugins-base-videoconvertscale'})
+        self.assertIn('PACKAGECONFIG:append:pn-gstreamer1.0 = " tools"', config)
+
     def test_ci_declares_parser_dependency_and_covers_all_profile_inputs(self):
         import yaml
         workflow = yaml.load((ROOT / '.github/workflows/yocto-lens.yml').read_text(), Loader=yaml.BaseLoader)
