@@ -30,10 +30,23 @@ elif args[0] == 'build':
     machine = pathlib.Path(args[1]).stem
     deploy = pathlib.Path(os.environ['KAS_BUILD_DIR']) / 'tmp/deploy/images' / machine
     deploy.mkdir(parents=True)
-    stem = 'dd-unkernel-userspace-image-' + machine + '.rootfs'
-    (deploy / (stem + '.ext4')).write_bytes(b'fake userspace image')
+    prefix = 'dd-unkernel-userspace-image-' + machine
+    stem = prefix + '-20261211031901'
+    suffix = '.rootfs.ext4' if os.environ.get('MOCK_ROOTFS_SUFFIX') else '.ext4'
+    (deploy / (stem + suffix)).write_bytes(b'fake userspace image')
+    (deploy / (prefix + suffix)).symlink_to(stem + suffix)
+    if os.environ.get('MOCK_CONFLICTING_ALIAS'):
+        (deploy / (prefix + '.rootfs.ext4')).write_bytes(b'stale image')
+    (deploy / (prefix + '-20261210000000.manifest')).write_text('stale package list')
+    if os.environ.get('MOCK_ESCAPED_IMAGE'):
+        (deploy / (prefix + '.ext4')).unlink()
+        (deploy / (prefix + '.ext4')).symlink_to(os.environ['MOCK_ESCAPED_IMAGE'])
     if not os.environ.get('MOCK_NO_MANIFEST'):
         (deploy / (stem + '.manifest')).write_text('systemd fixture aarch64\\n')
+        (deploy / (prefix + '.manifest')).symlink_to(stem + '.manifest')
+        if os.environ.get('MOCK_REDIRECTED_MANIFEST'):
+            (deploy / (stem + '.manifest')).unlink()
+            (deploy / (stem + '.manifest')).symlink_to(prefix + '-20261210000000.manifest')
 else: sys.exit(2)
 '''
 
@@ -49,7 +62,7 @@ class ProfileBuildTests(unittest.TestCase):
         scripts.mkdir(parents=True)
         for name in ('build-userspace.sh', 'private-workspace.py', 'source_identity.py',
                      'check-config.py', 'check-userspace-config.py', 'dependency-identity.py',
-                     'signing-inputs.py'):
+                     'signing-inputs.py', 'select-userspace-artifacts.py'):
             shutil.copyfile(SOURCE / name, scripts / name)
         self.runner = scripts / 'build-userspace.sh'
         self.machine = 'imx93-jaguar-eink'
@@ -73,7 +86,9 @@ class ProfileBuildTests(unittest.TestCase):
             'IMAGE_FSTYPES': 'ext4', 'DISTRO_FEATURES': 'pam systemd',
             'IMAGE_INSTALL': 'busybox systemd dd-unkernel-runtime',
             'ROOTFS_POSTPROCESS_COMMAND': 'dd_unkernel_test_identity;',
-            'DD_UNKERNEL_USERSPACE_PACKAGES': ''}
+            'DD_UNKERNEL_USERSPACE_PACKAGES': '',
+            'IMAGE_NAME': 'dd-unkernel-userspace-image-' + self.machine + '-20261211031823',
+            'IMAGE_MANIFEST': '/not-the-build/preflight-timestamp.manifest'}
         self.kernel_values = {'MACHINE': self.machine, 'DISTRO': 'lmp-base',
             'TARGET_ARCH': 'aarch64', 'PN': 'linux-lmp-fslc-imx',
             'DD_UNKERNEL_USERSPACE_TEST': '1', 'TOOLCHAIN': 'clang',
@@ -94,16 +109,57 @@ class ProfileBuildTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b'public fake key for host tests only')
             self.values[variable] = str(target)
-            self.fixture_descriptor['files'][name] = {'blob': 'c' * 40,
+            contents = target.read_bytes()
+            self.fixture_descriptor['files'][name] = {
+                'blob': hashlib.sha1(b'blob ' + str(len(contents)).encode() + b'\0' + contents).hexdigest(),
                 'sha256': hashlib.sha256(target.read_bytes()).hexdigest()}
         self.values['UEFI_SIGN_KEYDIR'] = str(fixtures / 'uefi')
         (scripts / 'public-test-inputs.json').write_text(json.dumps(self.fixture_descriptor))
 
-    def run_wrapper(self, mode='image', machine=None):
+    def run_wrapper(self, mode='image', machine=None, cwd=None):
         env = self.env | {'MOCK_ENV': '\n'.join(f'{k}="{v}"' for k, v in self.values.items()),
             'MOCK_KERNEL_ENV': '\n'.join(f'{k}="{v}"' for k, v in self.kernel_values.items())}
         return subprocess.run(['sh', str(self.runner), mode, machine or self.machine, str(self.results)],
-                              env=env, text=True, capture_output=True, umask=0)
+                              env=env, text=True, capture_output=True, umask=0, cwd=cwd)
+
+    def test_relative_kas_paths_refused_from_another_working_directory(self):
+        caller = self.root / 'caller'
+        caller.mkdir()
+        (caller / 'relative-cache').mkdir()
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (self.checkout / 'relative-cache').symlink_to(outside.name)
+        for name in ('KAS_BUILD_DIR', 'KAS_WORK_DIR', 'KAS_REPO_REF_DIR'):
+            previous = self.env[name]
+            self.env[name] = 'relative-cache'
+            with self.subTest(variable=name):
+                result = self.run_wrapper('preflight', cwd=caller)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('KAS paths must be absolute', result.stderr)
+                self.assertFalse(self.calls.exists())
+                self.assertFalse(self.results.exists())
+            self.env[name] = previous
+
+    def test_incorrect_git_blob_refused_before_build(self):
+        self.fixture_descriptor['files']['spldev.key']['blob'] = 'c' * 40
+        (self.runner.parent / 'public-test-inputs.json').write_text(json.dumps(self.fixture_descriptor))
+        result = self.run_wrapper()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Git blob mismatch', result.stderr)
+        self.assertNotIn('"build"', self.calls.read_text())
+
+    def test_malformed_fixture_git_provenance_refused_before_build(self):
+        for field in ('revision', 'sourceTree'):
+            previous = self.fixture_descriptor[field]
+            for index, value in enumerate(('main', '0' * 40, 'x' * 40)):
+                self.results = self.root / (field + str(index))
+                self.fixture_descriptor[field] = value
+                (self.runner.parent / 'public-test-inputs.json').write_text(json.dumps(self.fixture_descriptor))
+                with self.subTest(field=field, value=value):
+                    result = self.run_wrapper()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn('"build"', self.calls.read_text())
+            self.fixture_descriptor[field] = previous
 
     def test_image_receipt_and_private_outputs(self):
         result = self.run_wrapper()
@@ -112,7 +168,10 @@ class ProfileBuildTests(unittest.TestCase):
         self.assertEqual(receipt['sourceCommit'], 'a' * 40)
         self.assertEqual(receipt['resolved']['machine'], self.machine)
         self.assertEqual(receipt['imageSha256'], hashlib.sha256(b'fake userspace image').hexdigest())
-        self.assertTrue(receipt['packageManifests'])
+        name = f'dd-unkernel-userspace-image-{self.machine}-20261211031901.manifest'
+        self.assertEqual(list(receipt['packageManifests']), [name])
+        self.assertEqual(receipt['imageArtifacts']['manifestName'], name)
+        self.assertEqual([p.name for p in self.results.glob('*.manifest')], [name])
         self.assertEqual(receipt['kernelToolchain']['requiredDependency'], 'clang-cross-aarch64')
         self.assertEqual(receipt['kernelToolchain']['environmentSha256'],
                          hashlib.sha256((self.results / 'kernel.env').read_bytes()).hexdigest())
@@ -126,6 +185,14 @@ class ProfileBuildTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('build', self.calls.read_text())
         self.assertFalse((self.results / 'build.json').exists())
+
+    def test_rootfs_suffix_pairs_with_image_name_manifest(self):
+        self.env['MOCK_ROOTFS_SUFFIX'] = '1'
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads((self.results / 'build.json').read_text())
+        self.assertTrue(receipt['imageArtifacts']['imageName'].endswith('.rootfs.ext4'))
+        self.assertFalse(receipt['imageArtifacts']['manifestName'].endswith('.rootfs.manifest'))
 
     def test_missing_kernel_packaging_tool_dependency_never_builds(self):
         for index, value in enumerate(('virtual/aarch64-lmp-linux-gcc', 'clang-cross-arm',
@@ -218,6 +285,23 @@ class ProfileBuildTests(unittest.TestCase):
 
     def test_missing_package_manifest_never_creates_receipt(self):
         self.env['MOCK_NO_MANIFEST'] = '1'
+        self.assertNotEqual(self.run_wrapper().returncode, 0)
+        self.assertFalse((self.results / 'build.json').exists())
+
+    def test_conflicting_image_aliases_never_create_receipt(self):
+        self.env['MOCK_CONFLICTING_ALIAS'] = '1'
+        self.assertNotEqual(self.run_wrapper().returncode, 0)
+        self.assertFalse((self.results / 'build.json').exists())
+
+    def test_redirected_current_manifest_never_creates_receipt(self):
+        self.env['MOCK_REDIRECTED_MANIFEST'] = '1'
+        self.assertNotEqual(self.run_wrapper().returncode, 0)
+        self.assertFalse((self.results / 'build.json').exists())
+
+    def test_image_alias_outside_deploy_never_creates_receipt(self):
+        outside = self.root / f'dd-unkernel-userspace-image-{self.machine}-outside.ext4'
+        outside.write_bytes(b'wrong image')
+        self.env['MOCK_ESCAPED_IMAGE'] = str(outside)
         self.assertNotEqual(self.run_wrapper().returncode, 0)
         self.assertFalse((self.results / 'build.json').exists())
 

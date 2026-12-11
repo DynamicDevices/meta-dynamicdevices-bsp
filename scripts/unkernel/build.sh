@@ -8,6 +8,13 @@ umask 077
 case ${1:-} in preflight|image) mode=$1 ;; *) echo 'Usage: build.sh preflight|image NEW_RESULTS_DIRECTORY' >&2; exit 2 ;; esac
 test "$#" -eq 2
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+KAS_BUILD_DIR=${KAS_BUILD_DIR:-$root/build}
+KAS_WORK_DIR=${KAS_WORK_DIR:-$root}
+KAS_REPO_REF_DIR=${KAS_REPO_REF_DIR:-$root}
+# kas runs after cd: relative values must not acquire a different meaning.
+for kas_path in "$KAS_BUILD_DIR" "$KAS_WORK_DIR" "$KAS_REPO_REF_DIR"; do
+  case "$kas_path" in /*) ;; *) echo 'KAS paths must be absolute' >&2; exit 2 ;; esac
+done
 # Validate raw paths before realpath can hide an unexpected symlink.
 python3 "$root/scripts/unkernel/private-workspace.py" "$0" "$root" "$2" \
   "${KAS_BUILD_DIR:-$root/build}" "${KAS_WORK_DIR:-$root}" \
@@ -17,6 +24,10 @@ test "$(realpath -e -- "$KAS_WORK_DIR")" = "$root" || {
   echo 'KAS_WORK_DIR must be the bound source checkout' >&2; exit 2;
 }
 export KAS_WORK_DIR
+KAS_BUILD_DIR=$(realpath -m -- "$KAS_BUILD_DIR")
+KAS_WORK_DIR=$(realpath -e -- "$KAS_WORK_DIR")
+KAS_REPO_REF_DIR=$(realpath -m -- "$KAS_REPO_REF_DIR")
+export KAS_BUILD_DIR KAS_WORK_DIR KAS_REPO_REF_DIR
 results=$(realpath -m "$2")
 test ! -e "$results"
 mkdir "$results"

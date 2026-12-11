@@ -89,9 +89,30 @@ class BuildWrapperTests(unittest.TestCase):
         }
         self.results = self.root / 'results'
 
-    def run_wrapper(self, mode, umask=0o022):
+    def run_wrapper(self, mode, umask=0o022, cwd=None):
         return subprocess.run(['sh', str(self.runner), mode, str(self.results)],
-                              env=self.environment, capture_output=True, text=True, umask=umask)
+                              env=self.environment, capture_output=True, text=True, umask=umask, cwd=cwd)
+
+    def test_relative_kas_paths_refused_from_another_working_directory(self):
+        caller = self.root / 'caller'
+        caller.mkdir()
+        (caller / 'relative-cache').mkdir()
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (self.runner.parent.parent.parent / 'relative-cache').symlink_to(outside.name)
+        for name in ('KAS_BUILD_DIR', 'KAS_WORK_DIR', 'KAS_REPO_REF_DIR'):
+            previous = self.environment.get(name)
+            self.environment[name] = 'relative-cache'
+            with self.subTest(variable=name):
+                result = self.run_wrapper('preflight', cwd=caller)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('KAS paths must be absolute', result.stderr)
+                self.assertFalse(self.calls.exists())
+                self.assertFalse(self.results.exists())
+            if previous is None:
+                del self.environment[name]
+            else:
+                self.environment[name] = previous
 
     def test_environment_stays_private_with_permissive_caller_umask(self):
         result = self.run_wrapper('preflight', umask=0)

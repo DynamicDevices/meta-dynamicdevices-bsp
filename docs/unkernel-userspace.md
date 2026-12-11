@@ -29,8 +29,19 @@ wrapper is for the reference image only. The new separate wrapper is
 `build-userspace.sh preflight|image MACHINE NEW_RESULTS_DIRECTORY`. It requires
 an explicit absolute KAS_BUILD_DIR ending in `unkernel-test-MACHINE` inside
 the verified private workspace. It checks resolved image metadata and records
-source/profile/environment/image and package-manifest hashes. Source-only
+source/profile/environment/image and package-manifest hashes. All KAS directory
+variables must be absolute; omitted work/cache paths default to the bound source
+checkout. Raw paths are checked before canonicalization, and the exact validated
+absolute paths are exported before kas runs from the checkout. Source-only
 wrapper tests do not establish real metadata, image or runtime acceptance.
+
+The nested profiles intentionally include `kas/arm64-unkernel-base.yml` from
+the repository root. Pinned kas 4.8.2 resolves string includes against that
+root (`kas/includehandler.py`, lines 276–298); file-relative lookup is a legacy
+fallback that emits a warning. A review claim that these includes must instead
+use `../arm64-unkernel-base.yml` is contradicted by that implementation and by
+the completed i.MX93 image build from `a17589f27602e533dc41d5e6e301336f4e2afafb`.
+That historical build proves include resolution, not acceptance of later source.
 
 The profiles explicitly select `lmp-base` and `DD_UNKERNEL_USERSPACE_TEST=1`.
 Only the separate test image selects `dd-unkernel-userspace.bbclass`. Its
@@ -48,6 +59,8 @@ The two test profiles explicitly stage `clang-cross-${TARGET_ARCH}` for
 but its packaging task still needs clang's prefixed `llvm-readelf`. The wrapper
 checks the resolved kernel recipe/toolchain/dependency before image tasks and
 records the private kernel-environment hash in `build.json`'s `kernelToolchain`.
+Native and preview preparation revalidate the saved kernel environment and
+require that exact object, as well as the image environment and dependencies.
 This adds a missing build dependency; it does not skip packaging or signing
 checks, change the kernel provider, or alter normal factory profiles.
 
@@ -57,6 +70,15 @@ registration prerequisite remains unresolved; these source profiles do not
 activate CI or justify retrying the rejected configuration push.
 
 ## Pinning and evidence
+
+After the build, select the real target of the stable ext4 image alias and only
+its matching image-name `.manifest`. Do not glob historical manifests or use
+the preflight environment's timestamp: separate kas invocations can use different
+DATETIME values. The receipt binds `imageArtifacts` (real image and manifest
+names), exactly one package-manifest hash, and the staged image hash. Missing,
+redirected or conflicting artifacts fail validation. Public signing fixtures
+must match both their SHA256 and Git blob identities; their descriptor revision
+and tree must be complete non-placeholder Git identities.
 
 Do not create a MACHINE per unkernel release. Select and verify the SDK/runtime
 separately. The existing pinned SDK file map and verifier remain the default;

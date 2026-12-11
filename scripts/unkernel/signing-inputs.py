@@ -5,6 +5,7 @@ import hashlib
 import argparse
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 SIGNING_FILES = {
@@ -21,6 +22,19 @@ SIGNING_FILES = {
 def identity(descriptor, environment=None):
     raw = Path(descriptor).read_bytes()
     value = json.loads(raw)
+    for field in ('revision', 'sourceTree'):
+        candidate = value.get(field)
+        if not isinstance(candidate, str) or not re.fullmatch(r'[a-f0-9]{40}', candidate) or candidate == '0' * 40:
+            raise ValueError('Invalid public fixture Git identity: ' + field)
+    for name, entry in value['files'].items():
+        relative = Path(name)
+        if relative.is_absolute() or '..' in relative.parts:
+            raise ValueError('Signing input path escapes directory')
+        for field, length in (('blob', 40), ('sha256', 64)):
+            candidate = entry.get(field)
+            if (not isinstance(candidate, str) or not re.fullmatch(r'[a-f0-9]{' + str(length) + '}', candidate)
+                    or candidate == '0' * length):
+                raise ValueError('Invalid public fixture ' + field + ': ' + name)
     result = dict(descriptorSha256=hashlib.sha256(raw).hexdigest(),
                 repository=value['repository'], revision=value['revision'],
                 sourceTree=value['sourceTree'], files=value['files'],
@@ -57,8 +71,12 @@ def verify(descriptor, directory, environment=None):
         target = root / relative
         if any(p.is_symlink() for p in (target, *target.parents)):
             raise ValueError('Symlinked signing fixture is not accepted')
-        if hashlib.sha256(target.read_bytes()).hexdigest() != entry['sha256']:
+        contents = target.read_bytes()
+        if hashlib.sha256(contents).hexdigest() != entry['sha256']:
             raise ValueError('Public signing fixture hash mismatch: ' + name)
+        blob = hashlib.sha1(b'blob ' + str(len(contents)).encode('ascii') + b'\0' + contents).hexdigest()
+        if blob != entry['blob']:
+            raise ValueError('Public signing fixture Git blob mismatch: ' + name)
     return result
 
 

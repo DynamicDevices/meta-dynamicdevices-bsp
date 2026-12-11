@@ -2,7 +2,7 @@
 // Finite ai-tools native acceptance. Assisted-by: Briar.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {imageSha256} from './hash.mjs';
 import {SDK, loadSdkManifest, verifySdkEntry} from './sdk.mjs';
 import {checkProfileBinding, runProfileProof} from './profile-proof.mjs';
@@ -108,7 +108,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     // The executing project grant must separately admit the selected SDK.
     const selected = extra.length
       ? await loadSdkManifest(extra[1], extra[2])
-      : await loadSdkManifest(new URL('./sdk-files.json', import.meta.url).pathname,
+      : await loadSdkManifest(fileURLToPath(new URL('./sdk-files.json', import.meta.url)),
           await imageSha256(new URL('./sdk-files.json', import.meta.url)));
     const sdk = selected.sdk;
     const sdkNodeSha256 = await imageSha256(entry);

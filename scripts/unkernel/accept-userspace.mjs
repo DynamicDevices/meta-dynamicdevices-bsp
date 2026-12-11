@@ -34,6 +34,10 @@ export async function bindBuild({sourceCheckout, receiptFile, expectedCommit, im
     throw new Error('Image/profile content differs from build receipt');
   const resolved = await python('check-userspace-config.py', [path.join(directory, 'image.env'), machine]);
   if (!isDeepStrictEqual(resolved, build.resolved)) throw new Error('Resolved metadata binding mismatch');
+  const kernelToolchain = await python('check-userspace-config.py',
+    ['--kernel', path.join(directory, 'kernel.env'), machine]);
+  if (!isDeepStrictEqual(kernelToolchain, build.kernelToolchain))
+    throw new Error('Kernel toolchain binding missing or mismatched');
   const dependencies = await python('dependency-identity.py', [sourceCheckout]);
   if (!isDeepStrictEqual(dependencies, build.dependencies)) throw new Error('Actual dependency snapshot mismatch');
   const testSigningInputs = await python('signing-inputs.py',
@@ -42,7 +46,15 @@ export async function bindBuild({sourceCheckout, receiptFile, expectedCommit, im
   if (!isDeepStrictEqual(testSigningInputs, build.testSigningInputs))
     throw new Error('Public test signing input binding missing or mismatched');
   const manifests = Object.entries(build.packageManifests || {});
-  if (!manifests.length) throw new Error('Package manifest binding missing');
+  const artifacts = build.imageArtifacts;
+  const prefix = `dd-unkernel-userspace-image-${machine}`;
+  const imageName = artifacts?.imageName;
+  if (typeof imageName !== 'string' || path.basename(imageName) !== imageName ||
+      !imageName.endsWith('.ext4') ||
+      !(imageName.startsWith(prefix + '-') || imageName === prefix + '.ext4' || imageName === prefix + '.rootfs.ext4') ||
+      artifacts.manifestName !== imageName.replace(/(?:\.rootfs)?\.ext4$/, '.manifest') ||
+      manifests.length !== 1 || manifests[0][0] !== artifacts.manifestName)
+    throw new Error('Current image/package manifest binding missing or mismatched');
   for (const [name, hash] of manifests) {
     if (path.basename(name) !== name || !name.endsWith('.manifest') || !/^[a-f0-9]{64}$/.test(hash) ||
         await imageSha256(path.join(directory, name)) !== hash)
@@ -53,8 +65,8 @@ export async function bindBuild({sourceCheckout, receiptFile, expectedCommit, im
     buildReceiptSha256: createHash('sha256').update(bytes).digest('hex'), profileSha256: build.profileSha256,
     buildReceiptHashMode: 'raw-file-bytes',
     harnessSource,
-    environmentSha256: resolved.environmentSha256, dependencies, testSigningInputs,
-    packageManifests: build.packageManifests,
+    environmentSha256: resolved.environmentSha256, kernelToolchain, dependencies, testSigningInputs,
+    imageArtifacts: artifacts, packageManifests: build.packageManifests,
     hardwareAcceptance: false, factoryOtaAcceptance: false};
 }
 

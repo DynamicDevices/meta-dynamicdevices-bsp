@@ -72,23 +72,34 @@ test('complete binding passes and rejects changes in every saved input', async t
   values.UEFI_SIGN_KEYDIR = `/proof/unkernel-test-${machine}/conf/factory-keys/uefi`;
   await fs.writeFile(environment, Object.entries(values).map(([k,v]) => `${k}="${v}"`).join('\n'));
   const python = async (name, args) => JSON.parse((await run('python3', [path.join(scripts, name), ...args])).stdout);
+  const kernelEnvironment = path.join(dir, 'kernel.env');
+  const kernelValues = {MACHINE: machine, DISTRO: 'lmp-base', TARGET_ARCH: 'aarch64',
+    PN: 'linux-lmp-fslc-imx', DD_UNKERNEL_USERSPACE_TEST: '1', TOOLCHAIN: 'clang',
+    READELF: 'aarch64-lmp-linux-llvm-readelf', DEPENDS: 'clang-cross-aarch64'};
+  await fs.writeFile(kernelEnvironment, Object.entries(kernelValues).map(([k,v]) => `${k}="${v}"`).join('\n'));
   const image = path.join(dir, 'image.ext4');
   const receiptFile = path.join(dir, 'build.json');
-  const manifest = path.join(dir, 'image.manifest');
+  const imageName = `dd-unkernel-userspace-image-${machine}-20261211031901.ext4`;
+  const manifestName = imageName.replace(/\.ext4$/, '.manifest');
+  const manifest = path.join(dir, manifestName);
   await fs.writeFile(image, 'fixture image, not bootable');
   await fs.writeFile(manifest, 'systemd fixture aarch64\n');
   const build = {schema: 1, ...identity, profile, profileSha256: hash(await fs.readFile(path.join(sourceCheckout, profile))),
     imageSha256: hash(await fs.readFile(image)),
+    imageArtifacts: {imageName, manifestName},
     resolved: await python('check-userspace-config.py', [environment, machine]),
+    kernelToolchain: await python('check-userspace-config.py', ['--kernel', kernelEnvironment, machine]),
     dependencies: {source: identity, fixture: identity},
     testSigningInputs: await python('signing-inputs.py', [descriptor, '--environment', environment]),
-    packageManifests: {'image.manifest': hash(await fs.readFile(manifest))}};
+    packageManifests: {[manifestName]: hash(await fs.readFile(manifest))}};
   await fs.writeFile(receiptFile, JSON.stringify(build));
   const input = {sourceCheckout, receiptFile, expectedCommit: identity.sourceCommit, image, expectedHash: build.imageSha256};
   const accepted = await bindBuild(input);
   assert.equal(accepted.machine, machine);
   assert.deepEqual(accepted.harnessSource, identity);
   assert.equal(accepted.testSigningInputs.deploymentTrust, false);
+  assert.deepEqual(accepted.kernelToolchain, build.kernelToolchain);
+  assert.deepEqual(accepted.imageArtifacts, build.imageArtifacts);
   assert.equal(accepted.buildReceiptSha256, hash(await fs.readFile(receiptFile)));
   assert.equal(accepted.buildReceiptHashMode, 'raw-file-bytes');
   const originalBytes = await fs.readFile(receiptFile);
@@ -126,13 +137,21 @@ test('complete binding passes and rejects changes in every saved input', async t
   await fs.writeFile(artifactFile, JSON.stringify(staged));
   for (const [file, message] of [[image, /Image\/profile/],
     [path.join(sourceCheckout, profile), /Image\/profile/], [environment, /metadata binding/],
+    [kernelEnvironment, /Kernel toolchain binding/],
     [manifest, /manifest binding/], [descriptor, /signing input binding/]]) {
     const saved = await fs.readFile(file);
     await fs.appendFile(file, '\n');
     await assert.rejects(bindBuild(input), message);
     await fs.writeFile(file, saved);
   }
+  await fs.rename(kernelEnvironment, kernelEnvironment + '.saved');
+  await assert.rejects(bindBuild(input));
+  await fs.rename(kernelEnvironment + '.saved', kernelEnvironment);
   for (const changes of [{dependencies: {}}, {testSigningInputs: null}, {packageManifests: {}},
+    {kernelToolchain: undefined}, {kernelToolchain: {...build.kernelToolchain, toolchain: 'gcc'}},
+    {imageArtifacts: undefined},
+    {imageArtifacts: {...build.imageArtifacts, manifestName: 'stale.manifest'}},
+    {packageManifests: {...build.packageManifests, 'stale.manifest': 'a'.repeat(64)}},
     {sourceTree: 'e'.repeat(40)}]) {
     await fs.writeFile(receiptFile, JSON.stringify({...build, ...changes}));
     await assert.rejects(bindBuild(input));
