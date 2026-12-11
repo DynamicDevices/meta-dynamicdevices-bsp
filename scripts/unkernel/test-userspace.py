@@ -9,6 +9,7 @@ import re
 import tempfile
 import unittest
 from types import SimpleNamespace
+import importlib.util
 
 ROOT = Path(__file__).resolve().parents[2]
 CLASS = ROOT / 'classes/dd-unkernel-userspace.bbclass'
@@ -39,6 +40,34 @@ def block(name):
 
 
 class UserspaceTests(unittest.TestCase):
+    def test_resolved_profile_contract_and_negative_cases(self):
+        spec = importlib.util.spec_from_file_location('userspace_guard',
+                    ROOT / 'scripts/unkernel/check-userspace-config.py')
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        values = dict(MACHINE='imx93-jaguar-eink', DISTRO='lmp-base',
+            TARGET_ARCH='aarch64', PN='dd-unkernel-userspace-image',
+            DD_UNKERNEL_USERSPACE_TEST='1', LMP_USER='fio',
+            IMAGE_FSTYPES='ext4', DISTRO_FEATURES='pam systemd',
+            IMAGE_INSTALL='busybox dd-unkernel-runtime',
+            ROOTFS_POSTPROCESS_COMMAND='dd_unkernel_test_identity;',
+            DD_UNKERNEL_USERSPACE_PACKAGES='')
+        values['VIRTUAL-RUNTIME_init_manager'] = 'systemd'
+        values['PREFERRED_PROVIDER_virtual/kernel'] = 'linux-imx'
+        self.assertEqual(guard.check(values, 'imx93-jaguar-eink')['machine'], values['MACHINE'])
+        for key in values:
+            if key == 'DD_UNKERNEL_USERSPACE_PACKAGES':
+                continue
+            changed = values.copy()
+            changed[key] = ''
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                guard.check(changed, 'imx93-jaguar-eink')
+        for changes in ({'PREFERRED_PROVIDER_virtual/kernel': 'linux-dummy'},
+                        {'IMAGE_FSTYPES': 'ext4 wic'},
+                        {'DD_UNKERNEL_USERSPACE_PACKAGES': 'missing-package'}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                guard.check(values | changes, 'imx93-jaguar-eink')
+
     def guard(self, **changes):
         values = dict(DD_UNKERNEL_USERSPACE_TEST='1', DISTRO='lmp-base',
                       TARGET_ARCH='aarch64')

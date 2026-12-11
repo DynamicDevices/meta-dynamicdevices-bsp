@@ -87,6 +87,18 @@ function mockKernel({failAt = -1, mutate, omitMarkers = false, failStop = false,
   }};
 }
 
+test('selected SDK identity is recorded without claiming injected mocks verified an SDK', async t => {
+  const input = await fixture(t);
+  const mock = mockKernel();
+  await acceptance({...input, createKernel: mock.createKernel, sdkVersion: '1.2.3-test',
+    sdkArchiveSha256: 'a'.repeat(64), sdkManifestSha256: 'b'.repeat(64)});
+  const receipt = JSON.parse(await fs.readFile(path.join(input.resultDir, 'acceptance.json'), 'utf8'));
+  assert.equal(receipt.requiredSdk, '1.2.3-test');
+  assert.equal(receipt.sdkArchiveSha256, 'a'.repeat(64));
+  assert.equal(receipt.sdkManifestSha256, 'b'.repeat(64));
+  assert.match(receipt.sdkVerification, /no SDK verification/);
+});
+
 test('success binds image, fio identity, isolation and fresh kernel', async t => {
   const input = await fixture(t);
   const mock = mockKernel();

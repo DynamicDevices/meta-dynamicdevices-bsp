@@ -4,14 +4,16 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {imageSha256} from './hash.mjs';
-import {verifySdkEntry} from './sdk.mjs';
+import {SDK, loadSdkManifest, verifySdkEntry} from './sdk.mjs';
 export {imageSha256};
 
 // Node entry from the unchanged archive verified during the original proof.
 export const SDK_NODE_SHA256 = 'bcea031a6a4d59de33282f7ffa849d9727438c6fd99e9c2a163d7242f3c5ba83';
 
 // Injection is for host-side unit tests; the CLI always imports the selected SDK.
-export async function acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256 = null, sdkAssetCount = 0}) {
+export async function acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256 = null,
+  sdkAssetCount = 0, sdkVersion = SDK.version, sdkArchiveSha256 = SDK.archiveSha256,
+  sdkManifestSha256 = null}) {
   if (!/^[a-f0-9]{64}$/.test(expectedHash || ''))
     throw new Error('Expected image SHA256 must be 64 lowercase hex characters');
   const before = await imageSha256(image);
@@ -74,7 +76,9 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
   if (after !== before) throw new Error('Base image changed during acceptance');
   await fs.writeFile(path.join(resultDir, 'acceptance.json'), JSON.stringify({
     result: 'pass', image: path.basename(image), sha256: after,
-    requiredSdk: '0.3.0-261202-b033dc7',
+    requiredSdk: sdkVersion,
+    sdkArchiveSha256,
+    sdkManifestSha256,
     verifiedSdkNodeEntrySha256: sdkNodeSha256,
     verifiedSdkAssetCount: sdkAssetCount,
     sdkVerification: sdkAssetCount ? 'pinned SDK files and licences checked by CLI before import' : 'injected test interface; no SDK verification',
@@ -85,20 +89,31 @@ export async function acceptance({createKernel, image, expectedHash, resultDir, 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [entry, image, expectedHash, resultDir, ...extra] = process.argv.slice(2);
-  if (!entry || !image || !expectedHash || !resultDir || extra.length)
-    throw new Error('Usage: node test-guest.mjs VERIFIED_SDK_NODE_ENTRY IMAGE EXPECTED_SHA256 NEW_RESULT_DIR');
+  if (!entry || !image || !expectedHash || !resultDir ||
+      (extra.length && (extra.length !== 3 || extra[0] !== '--sdk-manifest')))
+    throw new Error('Usage: node test-guest.mjs VERIFIED_SDK_NODE_ENTRY IMAGE EXPECTED_SHA256 NEW_RESULT_DIR [--sdk-manifest FILE EXPECTED_SHA256]');
   // Also retain the outer service's independent five-minute deadline.
   const deadline = setTimeout(() => {
     console.error('Native acceptance exceeded 240 seconds');
     process.exit(124);
   }, 240000);
   try {
+    // Alternative manifests are explicit data pins, not execution authority.
+    // The executing project grant must separately admit the selected SDK.
+    const selected = extra.length
+      ? await loadSdkManifest(extra[1], extra[2])
+      : await loadSdkManifest(new URL('./sdk-files.json', import.meta.url).pathname,
+          await imageSha256(new URL('./sdk-files.json', import.meta.url)));
+    const sdk = selected.sdk;
     const sdkNodeSha256 = await imageSha256(entry);
-    if (sdkNodeSha256 !== SDK_NODE_SHA256) throw new Error('SDK Node entry SHA256 mismatch');
-    const verified = await verifySdkEntry(entry);
+    if (sdkNodeSha256 !== (extra.length ? sdk.files['dist/node.mjs'] : SDK_NODE_SHA256))
+      throw new Error('SDK Node entry SHA256 mismatch');
+    const verified = await verifySdkEntry(entry, sdk);
     const {sdkAssetCount} = verified;
     const {createKernel} = await import(pathToFileURL(verified.entry));
-    await acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256, sdkAssetCount});
+    await acceptance({createKernel, image, expectedHash, resultDir, sdkNodeSha256, sdkAssetCount,
+      sdkVersion: sdk.version, sdkArchiveSha256: sdk.archiveSha256,
+      sdkManifestSha256: selected.manifestSha256});
     console.log('LMP_NATIVE_ACCEPTANCE_PASS');
   } catch (error) {
     console.error(error.message);

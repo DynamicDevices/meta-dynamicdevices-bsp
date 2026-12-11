@@ -25,8 +25,12 @@ Use the approved remote builder only, and a distinct private `KAS_BUILD_DIR`
 for every MACHINE/profile. Do not reuse the production build directory or run
 Yocto tasks on the developer workstation. These profiles share pinned source
 dependencies, not a mutable build directory. The current generic `build.sh`
-wrapper is for the reference image only; board-profile execution/receipts are
-not implemented by substituting a MACHINE into that wrapper.
+wrapper is for the reference image only. The new separate wrapper is
+`build-userspace.sh preflight|image MACHINE NEW_RESULTS_DIRECTORY`. It requires
+an explicit absolute KAS_BUILD_DIR ending in `unkernel-test-MACHINE` inside
+the verified private workspace. It checks resolved image metadata and records
+source/profile/environment/image and package-manifest hashes. Wrapper tests
+and real remote validation remain pending; this is not acceptance evidence.
 
 The profiles explicitly select `lmp-base` and `DD_UNKERNEL_USERSPACE_TEST=1`.
 Only the separate test image selects `dd-unkernel-userspace.bbclass`. Its
@@ -46,8 +50,14 @@ activate CI or justify retrying the rejected configuration push.
 
 Do not create a MACHINE per unkernel release. Select and verify the SDK/runtime
 separately. The existing pinned SDK file map and verifier remain the default;
-arbitrary SDK selection/matrix execution is not yet implemented. Never import
-an alternative SDK without an explicit reviewed version/file-hash binding.
+the native acceptance CLI now accepts optional
+`--sdk-manifest FILE EXPECTED_SHA256` after its existing positional arguments.
+It checks the independent manifest digest, version/archive identity, mandatory
+Node/WASM/licence entries and listed SDK files before import. Native receipts
+record the selected version, archive pin and manifest digest. This does not
+authorise an alternative SDK outside the live grant or prove archive download
+verification in this execution. End-to-end profile/source-bound acceptance and
+matrix orchestration remain unfinished.
 
 Every actual result must bind the real MACHINE, exact clean BSP/source and
 dependency revisions, resolved test profile/package manifest, image hash,
