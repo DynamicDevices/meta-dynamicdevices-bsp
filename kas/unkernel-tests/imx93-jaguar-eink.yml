@@ -1,0 +1,16 @@
+header:
+  version: 14
+  includes:
+    - kas/arm64-unkernel-base.yml
+
+machine: imx93-jaguar-eink
+target: dd-unkernel-userspace-image
+
+# Baseline userspace probe only; E-Ink, MCU, OP-TEE and radio tests need hardware.
+# Use a separate approved-remote KAS_BUILD_DIR for this MACHINE/profile.
+local_conf_header:
+  dd-unkernel-userspace-test: |
+    DD_UNKERNEL_USERSPACE_TEST = "1"
+    # kernel.bbclass inhibits default toolchain dependencies, but packaging
+    # still uses clang's prefixed llvm-readelf. Stage it before do_package.
+    DEPENDS:append:pn-linux-lmp-fslc-imx = " clang-cross-${TARGET_ARCH}"

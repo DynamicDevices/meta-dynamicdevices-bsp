@@ -1,0 +1,13 @@
+[Unit]
+Description=unkernel virtual-machine runtime setup
+After=local-fs.target systemd-udev-trigger.service
+Before=unkernel-tty.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/kw/rc
+RemainAfterExit=yes
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

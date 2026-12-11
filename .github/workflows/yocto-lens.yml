@@ -7,6 +7,7 @@ on:
       - '**/*.bb'
       - '**/*.bbappend'
       - '**/*.inc'
+      - '**/*.bbclass'
       - 'conf/**'
       - 'scripts/yocto-lens-ci.sh'
       - '**/*.patch'
@@ -14,23 +15,16 @@ on:
       - 'scripts/test-dt510-display-handover.py'
       - 'scripts/test-display-bootargs-slre.py'
       - 'scripts/display-bootargs-slre-probe.c'
+      - 'scripts/unkernel/**'
+      - 'kas/arm64-unkernel-base.yml'
+      - 'kas/unkernel-tests/**'
+      - 'docs/unkernel.md'
+      - 'docs/unkernel-userspace.md'
       - 'recipes-bsp/u-boot/u-boot-ostree-scr-fit/display-bootargs.cmd'
       - '.github/workflows/yocto-lens.yml'
   pull_request:
     branches: [main]
-    paths:
-      - '**/*.bb'
-      - '**/*.bbappend'
-      - '**/*.inc'
-      - 'conf/**'
-      - 'scripts/yocto-lens-ci.sh'
-      - '**/*.patch'
-      - 'scripts/kernel-patch-lint.py'
-      - 'scripts/test-dt510-display-handover.py'
-      - 'scripts/test-display-bootargs-slre.py'
-      - 'scripts/display-bootargs-slre-probe.c'
-      - 'recipes-bsp/u-boot/u-boot-ostree-scr-fit/display-bootargs.cmd'
-      - '.github/workflows/yocto-lens.yml'
+    # This required check must report even on docs/tools-only PRs.
   workflow_dispatch:
     inputs:
       fail_on_high:
@@ -50,14 +44,32 @@ jobs:
 
     steps:
       - name: Checkout BSP layer
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, node24
+        with:
+          persist-credentials: false
 
       - name: Checkout distro layer
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, node24
         with:
           repository: DynamicDevices/meta-dynamicdevices-distro
           path: meta-dynamicdevices-distro
           ref: main
+          persist-credentials: false
+
+      - name: Set up Node for unkernel source tests
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0, node24
+        with:
+          node-version: '24.22.1'
+          # No npm dependencies: reuse the hosted tool cache, not an empty npm cache.
+          package-manager-cache: false
+
+      - name: Test unkernel tools without SDK or Yocto execution
+        run: |
+          python3 -m venv "$RUNNER_TEMP/unkernel-ci"
+          "$RUNNER_TEMP/unkernel-ci/bin/python" -m pip --isolated --disable-pip-version-check install \
+            --index-url https://pypi.org/simple --only-binary=:all: --require-hashes \
+            -r scripts/unkernel/ci-requirements.txt
+          PATH="$RUNNER_TEMP/unkernel-ci/bin:$PATH" sh scripts/unkernel/ci-check.sh
 
       - name: Run yocto-lens static scan
         env:
@@ -71,7 +83,7 @@ jobs:
 
       - name: Upload JSON report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, node24
         with:
           name: yocto-lens-json
           path: ${{ runner.temp }}/yocto-lens/yocto-lens-dd-layers.json
@@ -79,7 +91,7 @@ jobs:
 
       - name: Upload SARIF report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, node24
         with:
           name: yocto-lens-sarif
           path: ${{ runner.temp }}/yocto-lens/yocto-lens-dd-layers.sarif

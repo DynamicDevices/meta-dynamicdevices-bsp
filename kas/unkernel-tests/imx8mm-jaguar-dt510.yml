@@ -1,0 +1,19 @@
+header:
+  version: 14
+  includes:
+    - kas/arm64-unkernel-base.yml
+
+machine: imx8mm-jaguar-dt510
+target: dd-unkernel-userspace-image
+
+# Use a separate approved-remote KAS_BUILD_DIR for this MACHINE/profile.
+local_conf_header:
+  dd-unkernel-userspace-test: |
+    DD_UNKERNEL_USERSPACE_TEST = "1"
+    # kernel.bbclass inhibits default toolchain dependencies, but packaging
+    # still uses clang's prefixed llvm-readelf. Stage it before do_package.
+    DEPENDS:append:pn-linux-lmp-fslc-imx = " clang-cross-${TARGET_ARCH}"
+    # CPU-only pipeline probes, not the board's DRM/KMS/HDMI diagnostic.
+    # Scarthgap ships gst-launch in gstreamer1.0, not a separate -tools package.
+    PACKAGECONFIG:append:pn-gstreamer1.0 = " tools"
+    DD_UNKERNEL_USERSPACE_PACKAGES = "gstreamer1.0 gstreamer1.0-plugins-base-videotestsrc gstreamer1.0-plugins-base-videoconvertscale"
