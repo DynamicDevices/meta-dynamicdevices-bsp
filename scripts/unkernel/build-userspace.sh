@@ -29,6 +29,9 @@ printf 'BUILD_PHASE=userspace-resolve\n'
 python3 scripts/unkernel/check-userspace-config.py "$results/image.env" "$machine" > "$results/resolved-config.json"
 python3 scripts/unkernel/signing-inputs.py scripts/unkernel/public-test-inputs.json \
   --environment "$results/image.env" --directory "$KAS_BUILD_DIR/conf/factory-keys" > "$results/test-signing-inputs.json"
+printf 'BUILD_PHASE=userspace-kernel-toolchain-preflight\n'
+(umask 022; exec kas shell "$profile" -c 'bitbake -e virtual/kernel') > "$results/kernel.env"
+python3 scripts/unkernel/check-userspace-config.py --kernel "$results/kernel.env" "$machine" > "$results/kernel-toolchain.json"
 python3 scripts/unkernel/dependency-identity.py "$root" > "$results/dependencies.json"
 python3 scripts/unkernel/source_identity.py "$root" > "$results/source-after-preflight.json"
 cmp "$results/source.json" "$results/source-after-preflight.json"
@@ -59,6 +62,7 @@ receipt = json.loads((root / 'source.json').read_text())
 receipt.update(schema=1, profile=sys.argv[2], profileSha256=digest(pathlib.Path(sys.argv[2])),
                imageSha256=digest(root / 'dd-unkernel-userspace-image.ext4'),
                resolved=json.loads((root / 'resolved-config.json').read_text()),
+               kernelToolchain=json.loads((root / 'kernel-toolchain.json').read_text()),
                dependencies=json.loads((root / 'dependencies.json').read_text()),
                testSigningInputs=json.loads((root / 'test-signing-inputs.json').read_text()),
                packageManifests={p.name: digest(p) for p in root.glob('*.manifest')})

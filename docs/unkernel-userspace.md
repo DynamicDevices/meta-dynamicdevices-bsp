@@ -29,8 +29,8 @@ wrapper is for the reference image only. The new separate wrapper is
 `build-userspace.sh preflight|image MACHINE NEW_RESULTS_DIRECTORY`. It requires
 an explicit absolute KAS_BUILD_DIR ending in `unkernel-test-MACHINE` inside
 the verified private workspace. It checks resolved image metadata and records
-source/profile/environment/image and package-manifest hashes. Wrapper tests
-and real remote validation remain pending; this is not acceptance evidence.
+source/profile/environment/image and package-manifest hashes. Source-only
+wrapper tests do not establish real metadata, image or runtime acceptance.
 
 The profiles explicitly select `lmp-base` and `DD_UNKERNEL_USERSPACE_TEST=1`.
 Only the separate test image selects `dd-unkernel-userspace.bbclass`. Its
@@ -40,6 +40,16 @@ The test image uses explicit packages instead of the physical boot
 packagegroup. This is a declared userspace subset, not production compliance.
 Dependencies of added packages still need inspection: do not suppress a
 hardware requirement to force a package to build or a test to pass.
+
+Preserved metadata can still schedule physical-kernel or boot-component build
+tasks. Those outputs are not executed by unkernel and are not hardware acceptance.
+The two test profiles explicitly stage `clang-cross-${TARGET_ARCH}` for
+`linux-lmp-fslc-imx`: kernel metadata suppresses default compiler dependencies,
+but its packaging task still needs clang's prefixed `llvm-readelf`. The wrapper
+checks the resolved kernel recipe/toolchain/dependency before image tasks and
+records the private kernel-environment hash in `build.json`'s `kernelToolchain`.
+This adds a missing build dependency; it does not skip packaging or signing
+checks, change the kernel provider, or alter normal factory profiles.
 
 Normal factory images do not inherit this class. Keep their kernel, boot,
 OTA/assembly/signing and hardware tests intact. The Foundries custom-machine

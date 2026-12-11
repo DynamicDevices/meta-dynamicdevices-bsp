@@ -13,6 +13,25 @@ config = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(config)
 
 
+def check_kernel(values, machine):
+    if machine not in PROFILES:
+        raise ValueError('Unknown userspace test profile')
+    for key, expected in {
+        'MACHINE': machine, 'DISTRO': 'lmp-base', 'TARGET_ARCH': 'aarch64',
+        'PN': 'linux-lmp-fslc-imx', 'DD_UNKERNEL_USERSPACE_TEST': '1',
+        'TOOLCHAIN': 'clang',
+    }.items():
+        config.require(values, key, expected)
+    if not values.get('READELF', '').endswith('-llvm-readelf'):
+        raise ValueError('Expected the pinned clang kernel packaging tool')
+    dependency = 'clang-cross-' + values['TARGET_ARCH']
+    if dependency not in values.get('DEPENDS', '').split():
+        raise ValueError('Kernel packaging must explicitly depend on ' + dependency)
+    return {'machine': machine, 'kernelRecipe': values['PN'],
+            'toolchain': values['TOOLCHAIN'], 'readelf': values['READELF'],
+            'requiredDependency': dependency}
+
+
 def check(values, machine):
     if machine not in PROFILES:
         raise ValueError('Unknown userspace test profile')
@@ -42,10 +61,14 @@ def check(values, machine):
 
 if __name__ == '__main__':
     try:
-        if len(sys.argv) != 3:
-            raise ValueError('Usage: check-userspace-config.py IMAGE_ENV MACHINE')
-        environment = Path(sys.argv[1])
-        receipt = check(config.load_environment(environment), sys.argv[2])
+        args = sys.argv[1:]
+        kernel = args[:1] == ['--kernel']
+        if kernel:
+            args = args[1:]
+        if len(args) != 2:
+            raise ValueError('Usage: check-userspace-config.py [--kernel] ENV MACHINE')
+        environment = Path(args[0])
+        receipt = (check_kernel if kernel else check)(config.load_environment(environment), args[1])
         receipt['environmentSha256'] = hashlib.sha256(environment.read_bytes()).hexdigest()
         print(json.dumps(receipt, sort_keys=True))
     except (OSError, ValueError) as error:

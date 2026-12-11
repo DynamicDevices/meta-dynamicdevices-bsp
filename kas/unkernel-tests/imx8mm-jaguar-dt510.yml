@@ -1,7 +1,7 @@
 header:
   version: 14
   includes:
-    - ../arm64-unkernel-base.yml
+    - kas/arm64-unkernel-base.yml
 
 machine: imx8mm-jaguar-dt510
 target: dd-unkernel-userspace-image
@@ -10,5 +10,8 @@ target: dd-unkernel-userspace-image
 local_conf_header:
   dd-unkernel-userspace-test: |
     DD_UNKERNEL_USERSPACE_TEST = "1"
+    # kernel.bbclass inhibits default toolchain dependencies, but packaging
+    # still uses clang's prefixed llvm-readelf. Stage it before do_package.
+    DEPENDS:append:pn-linux-lmp-fslc-imx = " clang-cross-${TARGET_ARCH}"
     # CPU-only pipeline probes, not the board's DRM/KMS/HDMI diagnostic.
     DD_UNKERNEL_USERSPACE_PACKAGES = "gstreamer1.0 gstreamer1.0-tools gstreamer1.0-plugins-base-videotestsrc gstreamer1.0-plugins-base-videoconvertscale"

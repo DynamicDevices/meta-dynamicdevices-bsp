@@ -1,7 +1,7 @@
 header:
   version: 14
   includes:
-    - ../arm64-unkernel-base.yml
+    - kas/arm64-unkernel-base.yml
 
 machine: imx93-jaguar-eink
 target: dd-unkernel-userspace-image
@@ -11,3 +11,6 @@ target: dd-unkernel-userspace-image
 local_conf_header:
   dd-unkernel-userspace-test: |
     DD_UNKERNEL_USERSPACE_TEST = "1"
+    # kernel.bbclass inhibits default toolchain dependencies, but packaging
+    # still uses clang's prefixed llvm-readelf. Stage it before do_package.
+    DEPENDS:append:pn-linux-lmp-fslc-imx = " clang-cross-${TARGET_ARCH}"

@@ -24,7 +24,8 @@ assert mask == (0o077 if args == ['--version'] else 0o022)
 with open(os.environ['MOCK_CALLS'], 'a') as log:
     log.write(json.dumps(args) + '\\n')
 if args == ['--version']: print('kas fixture')
-elif args[0] == 'shell': print(os.environ['MOCK_ENV'])
+elif args[0] == 'shell':
+    print(os.environ['MOCK_KERNEL_ENV'] if args[-1] == 'bitbake -e virtual/kernel' else os.environ['MOCK_ENV'])
 elif args[0] == 'build':
     machine = pathlib.Path(args[1]).stem
     deploy = pathlib.Path(os.environ['KAS_BUILD_DIR']) / 'tmp/deploy/images' / machine
@@ -73,6 +74,11 @@ class ProfileBuildTests(unittest.TestCase):
             'IMAGE_INSTALL': 'busybox systemd dd-unkernel-runtime',
             'ROOTFS_POSTPROCESS_COMMAND': 'dd_unkernel_test_identity;',
             'DD_UNKERNEL_USERSPACE_PACKAGES': ''}
+        self.kernel_values = {'MACHINE': self.machine, 'DISTRO': 'lmp-base',
+            'TARGET_ARCH': 'aarch64', 'PN': 'linux-lmp-fslc-imx',
+            'DD_UNKERNEL_USERSPACE_TEST': '1', 'TOOLCHAIN': 'clang',
+            'READELF': 'aarch64-lmp-linux-llvm-readelf',
+            'DEPENDS': 'virtual/aarch64-lmp-linux-gcc clang-cross-aarch64'}
         self.env = os.environ | {'PATH': str(self.root) + os.pathsep + os.environ['PATH'],
             'KAS_BUILD_DIR': str(self.root / f'unkernel-test-{self.machine}'),
             'KAS_WORK_DIR': str(self.checkout), 'KAS_REPO_REF_DIR': str(self.root / 'repo-cache'),
@@ -94,7 +100,8 @@ class ProfileBuildTests(unittest.TestCase):
         (scripts / 'public-test-inputs.json').write_text(json.dumps(self.fixture_descriptor))
 
     def run_wrapper(self, mode='image', machine=None):
-        env = self.env | {'MOCK_ENV': '\n'.join(f'{k}="{v}"' for k, v in self.values.items())}
+        env = self.env | {'MOCK_ENV': '\n'.join(f'{k}="{v}"' for k, v in self.values.items()),
+            'MOCK_KERNEL_ENV': '\n'.join(f'{k}="{v}"' for k, v in self.kernel_values.items())}
         return subprocess.run(['sh', str(self.runner), mode, machine or self.machine, str(self.results)],
                               env=env, text=True, capture_output=True, umask=0)
 
@@ -106,6 +113,9 @@ class ProfileBuildTests(unittest.TestCase):
         self.assertEqual(receipt['resolved']['machine'], self.machine)
         self.assertEqual(receipt['imageSha256'], hashlib.sha256(b'fake userspace image').hexdigest())
         self.assertTrue(receipt['packageManifests'])
+        self.assertEqual(receipt['kernelToolchain']['requiredDependency'], 'clang-cross-aarch64')
+        self.assertEqual(receipt['kernelToolchain']['environmentSha256'],
+                         hashlib.sha256((self.results / 'kernel.env').read_bytes()).hexdigest())
         self.assertEqual(receipt['dependencies']['fixture']['sourceCommit'], 'a' * 40)
         self.assertEqual(self.results.stat().st_mode & 0o777, 0o700)
         for p in self.results.iterdir():
@@ -116,6 +126,24 @@ class ProfileBuildTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('build', self.calls.read_text())
         self.assertFalse((self.results / 'build.json').exists())
+
+    def test_missing_kernel_packaging_tool_dependency_never_builds(self):
+        for index, value in enumerate(('virtual/aarch64-lmp-linux-gcc', 'clang-cross-arm',
+                                       'clang-cross-aarch64-other')):
+            with self.subTest(dependency=value):
+                self.results = self.root / ('results-' + str(index))
+                self.kernel_values['DEPENDS'] = value
+                result = self.run_wrapper()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.results / 'build.json').exists())
+                self.assertNotIn('"build"', self.calls.read_text())
+                self.assertIn('explicitly depend', result.stderr)
+
+    def test_wrong_kernel_toolchain_never_builds(self):
+        self.kernel_values['TOOLCHAIN'] = 'gcc'
+        result = self.run_wrapper()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('"build"', self.calls.read_text())
 
     def test_changed_public_fixture_never_reaches_build(self):
         (Path(self.env['KAS_BUILD_DIR']) / 'conf/factory-keys/spldev.key').write_text('changed')

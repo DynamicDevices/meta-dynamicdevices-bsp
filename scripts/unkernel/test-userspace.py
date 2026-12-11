@@ -84,6 +84,24 @@ class UserspaceTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 guard.check(values | changes, 'imx93-jaguar-eink')
 
+    def test_kernel_packaging_toolchain_contract(self):
+        spec = importlib.util.spec_from_file_location('kernel_guard',
+                    ROOT / 'scripts/unkernel/check-userspace-config.py')
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        for machine in guard.PROFILES:
+            values = dict(MACHINE=machine, DISTRO='lmp-base', TARGET_ARCH='aarch64',
+                PN='linux-lmp-fslc-imx', DD_UNKERNEL_USERSPACE_TEST='1', TOOLCHAIN='clang',
+                READELF='aarch64-lmp-linux-llvm-readelf', DEPENDS='clang-cross-aarch64')
+            self.assertEqual(guard.check_kernel(values, machine)['machine'], machine)
+            for key in values:
+                with self.subTest(machine=machine, missing=key), self.assertRaises(ValueError):
+                    guard.check_kernel(values | {key: ''}, machine)
+            for changes in ({'DEPENDS': 'clang-cross-arm'}, {'READELF': 'readelf'},
+                            {'PN': 'linux-dummy'}, {'TOOLCHAIN': 'gcc'}):
+                with self.subTest(machine=machine, changes=changes), self.assertRaises(ValueError):
+                    guard.check_kernel(values | changes, machine)
+
     def guard(self, **changes):
         values = dict(DD_UNKERNEL_USERSPACE_TEST='1', DISTRO='lmp-base',
                       TARGET_ARCH='aarch64')
@@ -138,7 +156,12 @@ class UserspaceTests(unittest.TestCase):
                 self.assertIn(f'machine: {machine}\n', source)
                 self.assertIn('target: dd-unkernel-userspace-image\n', source)
                 self.assertIn('DD_UNKERNEL_USERSPACE_TEST = "1"', source)
-                self.assertIn('../arm64-unkernel-base.yml', source)
+                import yaml
+                profile = yaml.safe_load(source)
+                self.assertEqual(profile['header']['includes'], ['kas/arm64-unkernel-base.yml'])
+                self.assertTrue((ROOT / profile['header']['includes'][0]).is_file())
+                self.assertIn('DEPENDS:append:pn-linux-lmp-fslc-imx = " clang-cross-${TARGET_ARCH}"',
+                              profile['local_conf_header']['dd-unkernel-userspace-test'])
                 self.assertTrue((ROOT / f'conf/machine/{machine}.conf').is_file())
 
 
