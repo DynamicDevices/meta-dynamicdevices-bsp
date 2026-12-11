@@ -77,6 +77,13 @@ Source bindings are checked again before writing a pass receipt. Host-side
 fixtures exercise the complete binding and rejection paths; real profile runtime qualification remains
 pending. Browser acceptance is a separate required check, not implied by this CLI.
 
+For a private profile preview, `prepare-preview.mjs` also requires
+`--profile-source SOURCE_CHECKOUT EXPECTED_COMMIT` and the original build.json.
+It checks the same complete binding before and after staging, then includes it
+in the artifact manifest. Native and browser proofs share the board marker and
+CPU-only GStreamer checks; run the browser proof again after Reset. Fixture
+tests of staging and proof logic do not establish actual browser acceptance.
+
 ## Signing inputs for isolated metadata tests
 
 Real i.MX93 metadata parsing requires signing-key inputs even for this separate
@@ -106,5 +113,8 @@ this binding are not accepted as complete profile evidence.
 Retain an independent normal-machine metadata baseline to prove isolation.
 Compare like-for-like normal configurations, not the deliberately different
 userspace test image against a production image.
+The comparison rejects changed tuning, bootloader/signing controls and leaked
+test opt-ins. Signing input paths must match exactly except for each capture's
+own TOPDIR prefix; no signing-key contents are read for this comparison.
 
 Assisted-by: Briar.

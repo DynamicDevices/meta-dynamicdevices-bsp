@@ -16,7 +16,7 @@ export async function bindBuild({sourceCheckout, receiptFile, expectedCommit, im
     throw new Error('An independent exact source commit is required');
   const bytes = await fs.readFile(receiptFile);
   const build = JSON.parse(bytes.toString('utf8'));
-  if (build.clean !== true || build.sourceCommit !== expectedCommit || build.imageSha256 !== expectedHash ||
+  if (build.schema !== 1 || build.clean !== true || build.sourceCommit !== expectedCommit || build.imageSha256 !== expectedHash ||
       !/^[a-f0-9]{40}$/.test(build.sourceTree || '') || /^0+$/.test(build.sourceTree))
     throw new Error('Build receipt does not bind clean expected source/image');
   const machine = build.resolved?.machine;

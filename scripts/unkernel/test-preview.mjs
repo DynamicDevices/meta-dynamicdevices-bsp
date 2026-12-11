@@ -64,6 +64,15 @@ test('changed SDK is rejected before creating a webroot', async t => {
   await assert.rejects(fs.access(input.destination));
 });
 
+test('a userspace profile cannot be staged as an unbound generic image', async t => {
+  const input = await fixture(t);
+  await assert.rejects(preparePreview({...input,
+    buildReceipt: {...input.buildReceipt, profile: 'kas/unkernel-tests/imx93-jaguar-eink.yml'}}),
+    /original build receipt and independent expected commit/);
+  await fs.access(input.sourceCheckout);
+  await assert.rejects(fs.access(input.destination));
+});
+
 test('wrong image hash is rejected before creating a webroot', async t => {
   const input = await fixture(t);
   await assert.rejects(preparePreview({...input, expectedHash: '0'.repeat(64),

@@ -9,6 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {timingSafeEqual} from 'node:crypto';
 import {SDK} from './sdk.mjs';
 import {imageSha256} from './hash.mjs';
+import {checkProfileBinding} from './profile-proof.mjs';
 
 const mime = {'.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript',
   '.wasm': 'application/wasm', '.json': 'application/json', '.sh': 'text/plain; charset=utf-8'};
@@ -21,7 +22,16 @@ export async function createPreviewServer(directory, {sdk = SDK, token} = {}) {
       !/^[a-f0-9]{64}$/.test(manifest.imageSha256 || '') ||
       !/^[a-f0-9]{40}$/.test(manifest.sourceCommit || '') || /^0{40}$/.test(manifest.sourceCommit))
     throw new Error('Unsupported or invalid artifact manifest');
-  const allowed = new Set(['index.html', 'app.mjs', 'guest-proof.sh', 'dd-unkernel-lmp-image.ext4']);
+  if (manifest.profileBinding) {
+    checkProfileBinding(manifest.profileBinding, manifest.imageSha256);
+    if (manifest.profileBinding.sourceCommit !== manifest.sourceCommit ||
+        manifest.profileBinding.sourceTree !== manifest.sourceTree ||
+        manifest.profileBinding.hardwareAcceptance !== false ||
+        manifest.profileBinding.factoryOtaAcceptance !== false ||
+        manifest.profileBinding.testSigningInputs?.deploymentTrust !== false)
+      throw new Error('Unsupported or invalid userspace profile manifest');
+  }
+  const allowed = new Set(['index.html', 'app.mjs', 'guest-proof.sh', 'profile-proof.mjs', 'dd-unkernel-lmp-image.ext4']);
   const sdkHashes = {};
   for (const [file, hash] of Object.entries(sdk.files)) {
     const name = 'sdk/' + (file.startsWith('dist/') ? file.slice(5) : file);

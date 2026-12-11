@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // No host-specific addresses or approval deadlines. Assisted-by: Briar.
+import {checkProfileBinding, runProfileProof} from './profile-proof.mjs';
 const $ = id => document.getElementById(id);
 const decoder = new TextDecoder();
 let vm, output = '', manifest;
@@ -22,8 +23,16 @@ async function identity() {
       data.sdkVersion !== '0.3.0-261202-b033dc7' ||
       data.sdkArchiveSha256 !== '8d080d9446794c444e5a86704781d23e7ce33638c795d2293338a728977a91c3')
     throw new Error('Invalid or unsupported artifact identity');
+  if (data.profileBinding) {
+    checkProfileBinding(data.profileBinding, data.imageSha256);
+    if (data.profileBinding.sourceCommit !== data.sourceCommit || data.profileBinding.sourceTree !== data.sourceTree ||
+        data.profileBinding.hardwareAcceptance !== false || data.profileBinding.factoryOtaAcceptance !== false ||
+        data.profileBinding.testSigningInputs?.deploymentTrust !== false)
+      throw new Error('Invalid userspace-only profile identity');
+  }
   manifest = data;
-  $('artifact').textContent = `Source ${data.sourceCommit}; image SHA256 ${data.imageSha256}; SDK ${data.sdkVersion}.`;
+  $('artifact').textContent = `${data.profileBinding ? data.profileBinding.machine + ' — userspace test only; no hardware/OTA acceptance. ' : ''}` +
+    `Source ${data.sourceCommit}; image SHA256 ${data.imageSha256}; SDK ${data.sdkVersion}.`;
 }
 async function boot() {
   if (vm) return;
@@ -46,6 +55,11 @@ async function command(script, proof = false) {
     const result = await vm.exec('/bin/sh', ['-s'], {user: proof ? 'root' : $('user').value,
       input: script, timeout: 180000, maxBuffer: 65536});
     show('\n' + result.stdout + result.stderr + '\nExit status: ' + result.exitCode + '\n');
+    if (proof && result.exitCode === 0 && result.stdout.includes('LMP_SYSTEMD_PROOF_PASS'))
+      await runProfileProof(vm, manifest.profileBinding, async (name, check) => {
+        show(`\n${name}\n${check.stdout}${check.stderr}\nExit status: ${check.exitCode}\n`);
+        if (check.exitCode !== 0) throw new Error('Profile guest check failed: ' + name);
+      });
     $('status').textContent = proof ? (result.exitCode === 0 && result.stdout.includes('LMP_SYSTEMD_PROOF_PASS') ?
       'LMP BOOT CHECKS PASSED' : 'LMP BOOT CHECKS FAILED — inspect output.') : 'Guest command finished: ' + result.exitCode;
   } catch (error) {

@@ -161,6 +161,35 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 guard.bound_identity(None, env)
 
+    def test_security_and_tune_changes_are_not_ignored_in_regression(self):
+        complete = dict.fromkeys(guard.REGRESSION_KEYS, '')
+        complete.update({'MACHINE': 'imx93-jaguar-eink', 'DISTRO': 'lmp-base',
+                         'IMAGE_FSTYPES': 'wic', 'IMAGE_CLASSES': 'image_types',
+                         'IMAGE_INSTALL': 'packagegroup-core-boot', 'DISTRO_FEATURES': 'pam systemd',
+                         'VIRTUAL-RUNTIME_init_manager': 'systemd', 'LMP_USER': 'fio'})
+        for key in guard.REGRESSION_OPTIONAL_KEYS:
+            value = '0' if key == 'DD_UNKERNEL_USERSPACE_TEST' else (
+                '' if key == 'DD_UNKERNEL_USERSPACE_PACKAGES' else 'fixture-value')
+            original = complete | {key: value}
+            guard.check_regression(original.copy(), original)
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                guard.check_regression(original | {key: 'changed'}, original)
+            with self.subTest(key=key, missing=True), self.assertRaises(ValueError):
+                guard.check_regression(complete, original)
+        for key in ('DD_UNKERNEL_USERSPACE_TEST', 'DD_UNKERNEL_USERSPACE_PACKAGES'):
+            contaminated = complete | {key: '1'}
+            with self.subTest(key=key, contaminated=True), self.assertRaises(ValueError):
+                guard.check_regression(contaminated, contaminated.copy())
+        for key in guard.REGRESSION_SIGNING_PATHS:
+            original = complete | {'TOPDIR': '/baseline', key: '/baseline/conf/factory-keys/input'}
+            candidate = complete | {'TOPDIR': '/candidate', key: '/candidate/conf/factory-keys/input'}
+            guard.check_regression(candidate, original)
+            for value in ('/candidate/conf/other/input', '/external/input', ''):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    guard.check_regression(candidate | {key: value}, original)
+            with self.subTest(key=key, missing=True), self.assertRaises(ValueError):
+                guard.check_regression(complete, original)
+
     def test_equal_dumps_missing_any_required_key_are_rejected(self):
         complete = dict.fromkeys(guard.REGRESSION_KEYS, '')
         complete.update({'MACHINE': 'imx8mm-jaguar-dt510', 'DISTRO': 'lmp-base',

@@ -14,6 +14,29 @@ REGRESSION_KEYS = (
     'MACHINE_ESSENTIAL_EXTRA_RDEPENDS', 'IMAGE_INSTALL',
     'VIRTUAL-RUNTIME_init_manager', 'DISTRO_FEATURES', 'LMP_USER',
 )
+REGRESSION_OPTIONAL_KEYS = (
+    'MACHINEOVERRIDES', 'DEFAULTTUNE', 'TUNE_FEATURES', 'TUNE_PKGARCH',
+    'PREFERRED_PROVIDER_virtual/bootloader', 'UBOOT_CONFIG', 'UBOOT_MACHINE',
+    'KERNEL_IMAGETYPE', 'KERNEL_CLASSES', 'IMAGE_FEATURES', 'EXTRA_IMAGE_FEATURES',
+    'LMP_SECURE_BOOT', 'UBOOT_SIGN_ENABLE', 'SPL_SIGN_ENABLE', 'OPTEE_TA_SIGN_ENABLE',
+    'MODSIGN', 'UEFI_SIGN_ENABLE', 'TF_A_SIGN_ENABLE', 'DD_UNKERNEL_USERSPACE_TEST',
+    'DD_UNKERNEL_USERSPACE_PACKAGES',
+)
+REGRESSION_SIGNING_PATHS = (
+    'MODSIGN_PRIVKEY',
+    'MODSIGN_X509',
+    'SIGNING_MODSIGN_PRIVKEY',
+    'SIGNING_MODSIGN_X509',
+    'OPTEE_TA_SIGN_KEY',
+    'SIGNING_UBOOT_SIGN_KEY',
+    'SIGNING_UBOOT_SIGN_CRT',
+    'SIGNING_UBOOT_SPL_SIGN_KEY',
+    'SIGNING_UBOOT_SPL_SIGN_CRT',
+    'SIGNING_UEFI_SIGN_KEY',
+    'SIGNING_UEFI_SIGN_CRT',
+    'UEFI_SIGN_KEYDIR',
+    'TF_A_SIGN_KEY_PATH',
+)
 
 
 def load_environment(filename):
@@ -73,6 +96,24 @@ def check_regression(values, baseline):
             raise ValueError(f'Existing-machine regression: {key}')
         if 'unkernel' in values.get(key, ''):
             raise ValueError(f'Virtual-machine setting leaked into {key}')
+    for key in REGRESSION_OPTIONAL_KEYS:
+        if (key in values) != (key in baseline) or values.get(key) != baseline.get(key):
+            raise ValueError(f'Existing-machine regression: {key}')
+    if values.get('DD_UNKERNEL_USERSPACE_TEST', '') not in ('', '0') or values.get('DD_UNKERNEL_USERSPACE_PACKAGES', '').strip():
+        raise ValueError('Userspace-test settings leaked into normal-machine metadata')
+    for key in REGRESSION_SIGNING_PATHS:
+        if (key in values) != (key in baseline):
+            raise ValueError(f'Existing-machine signing input regression: {key}')
+        if values.get(key) == baseline.get(key):
+            continue
+        def relative_input(capture):
+            root, value = capture.get('TOPDIR', ''), capture.get(key, '')
+            if not root.startswith('/') or not value.startswith(root.rstrip('/') + '/'):
+                raise ValueError(f'Existing-machine signing input regression: {key}')
+            return value[len(root.rstrip('/')):]
+        # Only the independently allocated build root may differ. Never read keys.
+        if relative_input(values) != relative_input(baseline):
+            raise ValueError(f'Existing-machine signing input regression: {key}')
 
 
 def main():

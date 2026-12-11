@@ -10,15 +10,17 @@ import {promisify} from 'node:util';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {bindBuild} from './accept-userspace.mjs';
+import {preparePreview, SDK} from './prepare-preview.mjs';
+import {createPreviewServer} from './serve-preview.mjs';
 
 test('unbound, dirty, wrong-source and wrong-image receipts fail before source/SDK execution', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'unkernel-profile-binding-'));
   t.after(() => fs.rm(dir, {recursive: true, force: true}));
   const receiptFile = path.join(dir, 'build.json');
-  const base = {clean: true, sourceCommit: 'a'.repeat(40), sourceTree: 'b'.repeat(40),
+  const base = {schema: 1, clean: true, sourceCommit: 'a'.repeat(40), sourceTree: 'b'.repeat(40),
     imageSha256: 'c'.repeat(64), profile: 'kas/unkernel-tests/imx93-jaguar-eink.yml',
     resolved: {machine: 'imx93-jaguar-eink'}};
-  for (const change of [{clean: false}, {sourceCommit: 'd'.repeat(40)},
+  for (const change of [{schema: 2}, {clean: false}, {sourceCommit: 'd'.repeat(40)},
     {imageSha256: 'e'.repeat(64)}, {sourceTree: '0'.repeat(40)},
     {profile: '../../outside'}, {resolved: {machine: 'unknown'}}]) {
     await fs.writeFile(receiptFile, JSON.stringify({...base, ...change}));
@@ -75,7 +77,7 @@ test('complete binding passes and rejects changes in every saved input', async t
   const manifest = path.join(dir, 'image.manifest');
   await fs.writeFile(image, 'fixture image, not bootable');
   await fs.writeFile(manifest, 'systemd fixture aarch64\n');
-  const build = {...identity, profile, profileSha256: hash(await fs.readFile(path.join(sourceCheckout, profile))),
+  const build = {schema: 1, ...identity, profile, profileSha256: hash(await fs.readFile(path.join(sourceCheckout, profile))),
     imageSha256: hash(await fs.readFile(image)),
     resolved: await python('check-userspace-config.py', [environment, machine]),
     dependencies: {source: identity, fixture: identity},
@@ -88,6 +90,27 @@ test('complete binding passes and rejects changes in every saved input', async t
   assert.deepEqual(accepted.harnessSource, identity);
   assert.equal(accepted.testSigningInputs.deploymentTrust, false);
   assert.equal(accepted.buildReceiptSha256, hash(await fs.readFile(receiptFile)));
+  const sdkPackage = path.join(dir, 'package');
+  await fs.mkdir(path.join(sdkPackage, 'dist'), {recursive: true});
+  const sdkFiles = {'dist/web.mjs': 'throw new Error("fixture SDK must not run")', LICENSE: 'fixture licence'};
+  for (const [file, contents] of Object.entries(sdkFiles))
+    await fs.writeFile(path.join(sdkPackage, file), contents);
+  const sdk = {version: SDK.version, archiveSha256: SDK.archiveSha256,
+    files: Object.fromEntries(Object.entries(sdkFiles).map(([name, text]) => [name, hash(text)]))};
+  const previewInput = {...input, buildReceipt: build, sdkPackage, sdk, destination: path.join(dir, 'preview')};
+  await assert.rejects(preparePreview({...previewInput, expectedCommit: undefined}), /independent expected commit/);
+  await assert.rejects(preparePreview({...previewInput, receiptFile: undefined}), /original build receipt/);
+  const staged = await preparePreview(previewInput);
+  assert.deepEqual(staged.profileBinding, accepted);
+  assert.equal(staged.buildReceiptSha256, accepted.buildReceiptSha256);
+  assert.equal(staged.artifacts['profile-proof.mjs'], hash(await fs.readFile(path.join(scripts, 'profile-proof.mjs'))));
+  const artifactFile = path.join(previewInput.destination, 'artifact.json');
+  const token = 'c'.repeat(64); // Synthetic fixture, not a launch token.
+  await createPreviewServer(previewInput.destination, {sdk, token});
+  await fs.writeFile(artifactFile, JSON.stringify({...staged,
+    profileBinding: {...staged.profileBinding, factoryOtaAcceptance: true}}));
+  await assert.rejects(createPreviewServer(previewInput.destination, {sdk, token}), /invalid userspace profile/);
+  await fs.writeFile(artifactFile, JSON.stringify(staged));
   for (const [file, message] of [[image, /Image\/profile/],
     [path.join(sourceCheckout, profile), /Image\/profile/], [environment, /metadata binding/],
     [manifest, /manifest binding/], [descriptor, /signing input binding/]]) {
