@@ -66,6 +66,12 @@ The image embeds `/usr/lib/dd-unkernel-test.json` to identify its MACHINE,
 requested extra packages and explicit lack of hardware/factory acceptance.
 That marker is not a build receipt or proof that any runtime test passed.
 
+Source-only CI declares PyYAML in `scripts/unkernel/ci-requirements.txt`, with
+hashed binary wheels for Linux x86_64 CPython 3.11-3.14. Install those requirements
+in a private virtual environment before running `ci-check.sh`; the workflow
+creates its own temporary venv and does not rely on runner-preinstalled PyYAML.
+The build wrapper requires `KAS_WORK_DIR` to be the bound source checkout.
+
 Native profile acceptance is implemented separately by
 `scripts/unkernel/accept-userspace.mjs`. It requires an independent expected
 source commit and image hash, verifies the clean image-source checkout and
@@ -83,6 +89,9 @@ It checks the same complete binding before and after staging, then includes it
 in the artifact manifest. Native and browser proofs share the board marker and
 CPU-only GStreamer checks; run the browser proof again after Reset. Fixture
 tests of staging and proof logic do not establish actual browser acceptance.
+Profile receipt hashes use `raw-file-bytes`, including exact JSON whitespace
+and property order, and record that mode explicitly; reformatting a receipt
+therefore creates a different evidence hash even when its values are unchanged.
 
 ## Signing inputs for isolated metadata tests
 

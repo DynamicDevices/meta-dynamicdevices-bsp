@@ -12,6 +12,11 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 python3 "$root/scripts/unkernel/private-workspace.py" "$0" "$root" "$2" \
   "${KAS_BUILD_DIR:-$root/build}" "${KAS_WORK_DIR:-$root}" \
   "${KAS_REPO_REF_DIR:-$root}"
+KAS_WORK_DIR=${KAS_WORK_DIR:-$root}
+test "$(realpath -e -- "$KAS_WORK_DIR")" = "$root" || {
+  echo 'KAS_WORK_DIR must be the bound source checkout' >&2; exit 2;
+}
+export KAS_WORK_DIR
 results=$(realpath -m "$2")
 test ! -e "$results"
 mkdir "$results"

@@ -40,6 +40,22 @@ def block(name):
 
 
 class UserspaceTests(unittest.TestCase):
+    def test_ci_declares_parser_dependency_and_covers_all_profile_inputs(self):
+        import yaml
+        workflow = yaml.load((ROOT / '.github/workflows/yocto-lens.yml').read_text(), Loader=yaml.BaseLoader)
+        paths = workflow['on']['push']['paths']
+        for path in ('kas/unkernel-tests/**', 'docs/unkernel-userspace.md', 'scripts/unkernel/**'):
+            self.assertIn(path, paths)
+        step = next(s for s in workflow['jobs']['yocto-lens']['steps']
+                    if s.get('name') == 'Test unkernel tools without SDK or Yocto execution')
+        self.assertIn('python3 -m venv', step['run'])
+        self.assertIn('--require-hashes', step['run'])
+        self.assertIn('--only-binary=:all:', step['run'])
+        self.assertIn('scripts/unkernel/ci-requirements.txt', step['run'])
+        requirements = (ROOT / 'scripts/unkernel/ci-requirements.txt').read_text()
+        self.assertIn('PyYAML==6.0.3', requirements)
+        self.assertEqual(len(re.findall(r'--hash=sha256:[a-f0-9]{64}', requirements)), 4)
+
     def test_resolved_profile_contract_and_negative_cases(self):
         spec = importlib.util.spec_from_file_location('userspace_guard',
                     ROOT / 'scripts/unkernel/check-userspace-config.py')

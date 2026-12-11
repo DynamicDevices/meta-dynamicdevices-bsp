@@ -19,6 +19,7 @@ export async function createPreviewServer(directory, {sdk = SDK, token} = {}) {
   const manifest = JSON.parse(await readFile(resolve(root, 'artifact.json'), 'utf8'));
   if (manifest.schema !== 1 || manifest.sdkVersion !== sdk.version ||
       manifest.sdkArchiveSha256 !== sdk.archiveSha256 ||
+      !/^[a-f0-9]{40}$/.test(manifest.sourceTree || '') || /^0{40}$/.test(manifest.sourceTree) ||
       !/^[a-f0-9]{64}$/.test(manifest.imageSha256 || '') ||
       !/^[a-f0-9]{40}$/.test(manifest.sourceCommit || '') || /^0{40}$/.test(manifest.sourceCommit))
     throw new Error('Unsupported or invalid artifact manifest');

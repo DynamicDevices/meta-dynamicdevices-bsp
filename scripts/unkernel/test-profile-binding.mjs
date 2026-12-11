@@ -90,6 +90,14 @@ test('complete binding passes and rejects changes in every saved input', async t
   assert.deepEqual(accepted.harnessSource, identity);
   assert.equal(accepted.testSigningInputs.deploymentTrust, false);
   assert.equal(accepted.buildReceiptSha256, hash(await fs.readFile(receiptFile)));
+  assert.equal(accepted.buildReceiptHashMode, 'raw-file-bytes');
+  const originalBytes = await fs.readFile(receiptFile);
+  await fs.writeFile(receiptFile, JSON.stringify(Object.fromEntries(Object.entries(build).reverse()), null, 2) + '\n');
+  const reformatted = await bindBuild(input);
+  assert.notEqual(reformatted.buildReceiptSha256, accepted.buildReceiptSha256);
+  assert.equal(reformatted.buildReceiptSha256, hash(await fs.readFile(receiptFile)));
+  assert.equal(reformatted.sourceCommit, accepted.sourceCommit);
+  await fs.writeFile(receiptFile, originalBytes);
   const sdkPackage = path.join(dir, 'package');
   await fs.mkdir(path.join(sdkPackage, 'dist'), {recursive: true});
   const sdkFiles = {'dist/web.mjs': 'throw new Error("fixture SDK must not run")', LICENSE: 'fixture licence'};
@@ -102,6 +110,7 @@ test('complete binding passes and rejects changes in every saved input', async t
   await assert.rejects(preparePreview({...previewInput, receiptFile: undefined}), /original build receipt/);
   const staged = await preparePreview(previewInput);
   assert.deepEqual(staged.profileBinding, accepted);
+  assert.equal(staged.buildReceiptHashMode, 'raw-file-bytes');
   assert.equal(staged.buildReceiptSha256, accepted.buildReceiptSha256);
   assert.equal(staged.artifacts['profile-proof.mjs'], hash(await fs.readFile(path.join(scripts, 'profile-proof.mjs'))));
   const artifactFile = path.join(previewInput.destination, 'artifact.json');
@@ -110,6 +119,10 @@ test('complete binding passes and rejects changes in every saved input', async t
   await fs.writeFile(artifactFile, JSON.stringify({...staged,
     profileBinding: {...staged.profileBinding, factoryOtaAcceptance: true}}));
   await assert.rejects(createPreviewServer(previewInput.destination, {sdk, token}), /invalid userspace profile/);
+  await fs.writeFile(artifactFile, JSON.stringify(staged));
+  await fs.writeFile(artifactFile, JSON.stringify({...staged, sourceTree: undefined,
+    profileBinding: {...staged.profileBinding, sourceTree: undefined}}));
+  await assert.rejects(createPreviewServer(previewInput.destination, {sdk, token}), /invalid artifact manifest/);
   await fs.writeFile(artifactFile, JSON.stringify(staged));
   for (const [file, message] of [[image, /Image\/profile/],
     [path.join(sourceCheckout, profile), /Image\/profile/], [environment, /metadata binding/],

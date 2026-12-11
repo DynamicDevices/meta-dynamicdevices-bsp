@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Static fixture tests; no server, browser, SDK or guest execution.
+// Host fixtures and ephemeral loopback HTTP checks; no real browser, SDK or guest.
 // Assisted-by: Briar.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,6 +10,7 @@ import {createHash} from 'node:crypto';
 import {get} from 'node:http';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {runInNewContext} from 'node:vm';
 import {preparePreview, SDK} from './prepare-preview.mjs';
 import {SDK_NODE_SHA256} from './test-guest.mjs';
 import {createPreviewServer} from './serve-preview.mjs';
@@ -50,11 +51,42 @@ test('all staged assets and licence are hashed, identity written last', async t 
   assert.equal(receipt.sourceCommit, input.buildReceipt.sourceCommit);
   assert.equal(receipt.sourceTree, input.buildReceipt.sourceTree);
   assert.equal(receipt.buildReceiptSha256, hash(JSON.stringify(input.buildReceipt)));
+  assert.equal(receipt.buildReceiptHashMode, 'json-stringify');
   assert.equal(receipt.artifacts['sdk/web.mjs'], input.sdk.files['dist/web.mjs']);
   assert.equal(await fs.readFile(path.join(input.destination, 'sdk/LICENSE'), 'utf8'), 'fixture licence');
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(input.destination, 'artifact.json'))), receipt);
   const page = await fs.readFile(path.join(input.destination, 'index.html'), 'utf8');
   assert.doesNotMatch(page, /23:44|127\.0\.0\.1|\/srv\/|\/data_drive\//);
+});
+
+test('generic receipt hash ignores parsed whitespace but preserves property order', async t => {
+  const input = await fixture(t);
+  const first = await preparePreview(input);
+  const whitespace = JSON.parse('\n  ' + JSON.stringify(input.buildReceipt, null, 2) + '\n');
+  const second = await preparePreview({...input, buildReceipt: whitespace, destination: input.destination + '-whitespace'});
+  assert.equal(first.buildReceiptSha256, second.buildReceiptSha256);
+  const reordered = Object.fromEntries(Object.entries(input.buildReceipt).reverse());
+  const third = await preparePreview({...input, buildReceipt: reordered, destination: input.destination + '-order'});
+  assert.notEqual(first.buildReceiptSha256, third.buildReceiptSha256);
+  assert.equal(third.buildReceiptSha256, hash(JSON.stringify(reordered)));
+});
+
+test('server and page reject absent, malformed and zero source trees before SDK import', async t => {
+  const input = await fixture(t);
+  const manifest = await preparePreview(input);
+  const app = (await fs.readFile(new URL('./preview/app.mjs', import.meta.url), 'utf8'))
+    .replace("import {checkProfileBinding, runProfileProof} from './profile-proof.mjs';", '');
+  for (const sourceTree of [undefined, null, '0'.repeat(40), 'z'.repeat(40), 'a'.repeat(39)]) {
+    const data = {...manifest, sourceTree};
+    await fs.writeFile(path.join(input.destination, 'artifact.json'), JSON.stringify(data));
+    await assert.rejects(createPreviewServer(input.destination, {sdk: input.sdk, token}), /invalid artifact manifest/);
+    const nodes = new Map();
+    const element = id => { if (!nodes.has(id)) nodes.set(id, {textContent: ''}); return nodes.get(id); };
+    runInNewContext(app, {document: {getElementById: element}, TextDecoder,
+      fetch: async () => ({ok: true, json: async () => data})});
+    await element('boot').onclick();
+    assert.match(element('status').textContent, /Boot failed: Invalid or unsupported artifact identity/);
+  }
 });
 
 test('changed SDK is rejected before creating a webroot', async t => {

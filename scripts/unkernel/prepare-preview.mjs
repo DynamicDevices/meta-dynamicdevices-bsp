@@ -62,6 +62,7 @@ export async function preparePreview({sdkPackage, image, expectedHash, buildRece
   await copy(fileURLToPath(new URL('./guest-proof.sh', import.meta.url)), 'guest-proof.sh');
   await copy(fileURLToPath(new URL('./profile-proof.mjs', import.meta.url)), 'profile-proof.mjs');
   const manifest = {schema: 1, sourceCommit, sourceTree: source.sourceTree, buildReceiptSha256, imageSha256: expectedHash,
+    buildReceiptHashMode: profileBinding ? 'raw-file-bytes' : 'json-stringify',
     imageBytes: (await fs.stat(path.join(destination, 'dd-unkernel-lmp-image.ext4'))).size,
     sdkVersion: sdk.version, sdkArchiveSha256: sdk.archiveSha256, profileBinding, artifacts};
   if (isProfile && !isDeepStrictEqual(await bindBuild(bindingInput), profileBinding))

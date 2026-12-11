@@ -142,6 +142,20 @@ class ProfileBuildTests(unittest.TestCase):
                 self.assertNotEqual(self.run_wrapper().returncode, 0)
                 self.assertFalse(self.calls.exists())
 
+    def test_separate_kas_work_directory_refused_before_kas(self):
+        other = self.root / 'other-checkout'
+        other.mkdir()
+        self.env['KAS_WORK_DIR'] = str(other)
+        result = self.run_wrapper()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('bound source checkout', result.stderr)
+        self.assertFalse(self.calls.exists())
+
+    def test_unset_kas_work_directory_uses_bound_checkout(self):
+        self.env.pop('KAS_WORK_DIR')
+        result = self.run_wrapper('preflight')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_unknown_profile_and_traversal_refused(self):
         for machine in ('arm64-unkernel', '../imx93-jaguar-eink', 'missing'):
             with self.subTest(machine=machine):

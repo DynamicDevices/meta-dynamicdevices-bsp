@@ -111,6 +111,20 @@ class BuildWrapperTests(unittest.TestCase):
         self.assertNotEqual(self.run_wrapper('image').returncode, 0)
         self.assertFalse(self.calls.exists())
 
+    def test_separate_kas_work_directory_rejected_before_kas(self):
+        other = self.root / 'other-checkout'
+        other.mkdir()
+        self.environment['KAS_WORK_DIR'] = str(other)
+        result = self.run_wrapper('image')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('bound source checkout', result.stderr)
+        self.assertFalse(self.calls.exists())
+
+    def test_unset_kas_work_directory_uses_bound_checkout(self):
+        self.environment.pop('KAS_WORK_DIR', None)
+        result = self.run_wrapper('preflight')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_permissive_boundary_is_rejected(self):
         self.root.chmod(0o755)
         self.assertNotEqual(self.run_wrapper('image').returncode, 0)

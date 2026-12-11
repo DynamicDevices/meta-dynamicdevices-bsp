@@ -17,7 +17,9 @@ on:
       - 'scripts/display-bootargs-slre-probe.c'
       - 'scripts/unkernel/**'
       - 'kas/arm64-unkernel-base.yml'
+      - 'kas/unkernel-tests/**'
       - 'docs/unkernel.md'
+      - 'docs/unkernel-userspace.md'
       - 'recipes-bsp/u-boot/u-boot-ostree-scr-fit/display-bootargs.cmd'
       - '.github/workflows/yocto-lens.yml'
   pull_request:
@@ -62,7 +64,12 @@ jobs:
           package-manager-cache: false
 
       - name: Test unkernel tools without SDK or Yocto execution
-        run: sh scripts/unkernel/ci-check.sh
+        run: |
+          python3 -m venv "$RUNNER_TEMP/unkernel-ci"
+          "$RUNNER_TEMP/unkernel-ci/bin/python" -m pip --isolated --disable-pip-version-check install \
+            --index-url https://pypi.org/simple --only-binary=:all: --require-hashes \
+            -r scripts/unkernel/ci-requirements.txt
+          PATH="$RUNNER_TEMP/unkernel-ci/bin:$PATH" sh scripts/unkernel/ci-check.sh
 
       - name: Run yocto-lens static scan
         env:

@@ -51,6 +51,7 @@ export async function bindBuild({sourceCheckout, receiptFile, expectedCommit, im
   return {machine, imageSha256: expectedHash, additionalPackages: resolved.additionalPackages,
     sourceCommit: source.sourceCommit, sourceTree: source.sourceTree,
     buildReceiptSha256: createHash('sha256').update(bytes).digest('hex'), profileSha256: build.profileSha256,
+    buildReceiptHashMode: 'raw-file-bytes',
     harnessSource,
     environmentSha256: resolved.environmentSha256, dependencies, testSigningInputs,
     packageManifests: build.packageManifests,

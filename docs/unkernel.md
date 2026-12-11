@@ -211,8 +211,10 @@ hash to the clean source commit/tree, checked before and after the build.
 Run staging from the clean checkout of the exact source that produced the
 receipt. Staging resolves its real Git HEAD/tree and refuses a nonexistent,
 stale, dirty or mismatched source. The artifact includes the verified source
-tree and SHA256 of the canonically JSON-serialized build receipt (not the raw
-receipt file's whitespace).
+tree and a receipt SHA256 with an explicit `buildReceiptHashMode`. Generic
+previews use `json-stringify`: whitespace is ignored after parsing, but JSON
+property order is preserved, not canonicalized. Userspace profiles instead use
+`raw-file-bytes`, binding the exact receipt file including order and whitespace.
 The helper verifies every pinned SDK file and retained licence/notice,
 checks the input image hash, copies only that allowlist plus the page/checks,
 and hashes the copies again. It writes `artifact.json` last with the image,
@@ -273,6 +275,9 @@ inside that boundary, without symlinked path components. The wrapper rejects
 an absent or unsafe boundary before invoking kas. Infrastructure provisioning
 must establish this protection; the portable wrapper never changes ownership
 or permissions of existing directories.
+`KAS_WORK_DIR` must resolve to the source checkout containing the wrapper;
+leaving it unset selects that checkout. A separate work directory is rejected
+before kas so source and dependency receipts describe the actual build inputs.
 
 The outer shell keeps `umask 077`; only kas shell/build children get `022`,
 as required by OE-core sanity. Environment redirection stays outside those

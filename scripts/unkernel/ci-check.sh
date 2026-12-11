@@ -5,6 +5,10 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
+python3 -c 'import yaml' || {
+  echo 'PyYAML is required: install scripts/unkernel/ci-requirements.txt in a private virtual environment.' >&2
+  exit 1
+}
 sh -n scripts/unkernel/guest-proof.sh
 sh -n scripts/unkernel/build.sh
 sh -n scripts/unkernel/build-userspace.sh

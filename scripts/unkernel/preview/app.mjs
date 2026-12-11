@@ -19,6 +19,7 @@ async function identity() {
   if (!response.ok) throw new Error('Missing ready artifact manifest');
   const data = await response.json();
   if (data.schema !== 1 || !/^[a-f0-9]{64}$/.test(data.imageSha256 || '') ||
+      !/^[a-f0-9]{40}$/.test(data.sourceTree || '') || /^0{40}$/.test(data.sourceTree) ||
       !/^[a-f0-9]{40}$/.test(data.sourceCommit || '') || /^0{40}$/.test(data.sourceCommit) ||
       data.sdkVersion !== '0.3.0-261202-b033dc7' ||
       data.sdkArchiveSha256 !== '8d080d9446794c444e5a86704781d23e7ce33638c795d2293338a728977a91c3')
