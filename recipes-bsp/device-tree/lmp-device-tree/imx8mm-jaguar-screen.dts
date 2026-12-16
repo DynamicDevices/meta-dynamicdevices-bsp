@@ -111,6 +111,14 @@
 	status = "disabled";
 };
 
+/* USB1 is a fixed host on the Screen; do not wait for EVKB Type-C role events. */
+&usbotg1 {
+	dr_mode = "host";
+	status = "okay";
+	/delete-property/ usb-role-switch;
+	/delete-node/ port;
+};
+
 /*
  * EVK ADV7535 DSI→HDMI is not the Active Screen path. Remove so &mipi_dsi
  * can be rewired to the HX8279-D panel. CTP FT5626 lives on this bus.
@@ -119,6 +127,9 @@
 	/* Properties must precede subnodes (dtc). */
 	clock-frequency = <400000>;
 	status = "okay";
+
+	/* Remove the EVKB dual-role controller and its link back to USB1. */
+	/delete-node/ tcpc@50;
 
 	/*
 	 * EVK ADV7535 lives at adv7535@3d (binds as adv7511) — NOT hdmi@3d.
