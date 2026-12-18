@@ -109,6 +109,13 @@ do_configure:append:imx8mm-jaguar-dt510(){
  fi
 }
 
+# v2 extends the same canonical board DTS in the kernel fallback as in LMP.
+SRC_URI:append:imx8mm-jaguar-dt510-v2 = " file://imx8mm-jaguar-dt510-v2.dts"
+do_configure:append:imx8mm-jaguar-dt510-v2() {
+    install -m 0644 ${WORKDIR}/imx8mm-jaguar-dt510-v2.dts ${S}/arch/arm64/boot/dts/
+    echo "dtb-y += imx8mm-jaguar-dt510-v2.dtb" >> ${S}/arch/arm64/boot/dts/Makefile
+}
+
 SRC_URI:append:imx8mm-jaguar-inst = " \
 		file://i2c-dev-interface.cfg \
                 file://usb-modem-support.cfg \

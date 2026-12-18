@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* DT510 v2: inherit the prototype, replacing only its microphone path.
+ * Source: 202600 revision 1, sheet 3, supplied 18 December 2026.
+ * Michael confirms U10 will always be TAC5212, despite the TAC5301 symbol.
+ */
+#include "imx8mm-jaguar-dt510.dts"
+
+/ {
+	model = "i.MX8MM Jaguar DT510 v2 board";
+	compatible = "fsl,imx8mm-jaguar-dt510-v2", "fsl,imx8mm-jaguar-dt510",
+		     "fsl,imx8mm-evkb", "fsl,imx8mm-evk", "fsl,imx8mm";
+
+	/delete-node/ sound-taa5412;
+
+	/* NVCC_1V8, sheet 3. No enable GPIO or sequencing is specified here. */
+	reg_mic_iovdd_1v8: regulator-mic-iovdd-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "MIC_IOVDD_1V8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+	};
+
+	sound-tac5212 {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "tac5212-codec";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,frame-master = <&tac5212_cpu_dai>;
+		simple-audio-card,bitclock-master = <&tac5212_cpu_dai>;
+
+		tac5212_cpu_dai: simple-audio-card,cpu {
+			sound-dai = <&sai5>;
+			/* Keep the shared SAI5 clock setup: 48 kHz, 64 BCLK/frame. */
+			dai-tdm-slot-num = <2>;
+			dai-tdm-slot-width = <32>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&tac5212>;
+		};
+	};
+};
+
+&i2c2 {
+	/delete-node/ taa5412@51;
+
+	tac5212: codec@52 {
+		compatible = "ti,tac5212";
+		reg = <0x52>;
+		#sound-dai-cells = <0>;
+		avdd-supply = <&reg_vddext_3v3>;
+		iovdd-supply = <&reg_mic_iovdd_1v8>;
+		/* Lore MFD binding uses microvolts, not the TI OOT enums.
+		 * Initial driver-default 2.5 V bias: qualify against the actual mic.
+		 * The two AC-coupled analogue pairs retain differential reset mode.
+		 */
+		ti,vref-voltage = <2500000>;
+		ti,micbias-voltage = <2500000>;
+		/* Reuse the host-side mux only; MIC_GPIO1's function is unconfirmed.
+		 * Do not invent a reset/interrupt connection or drive that GPIO.
+		 */
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_taa5412_codec_gpio>;
+		status = "okay";
+	};
+};

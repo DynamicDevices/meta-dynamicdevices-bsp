@@ -11,6 +11,10 @@ SRC_URI:append:imx8mm-jaguar-dt510 = " \
         file://imx8mm-sw_pad_ctl-fields.h \
 "
 
+# The prototype DTS is an include dependency, not a second v2 boot candidate.
+SRC_URI:append:imx8mm-jaguar-dt510-v2 = " file://imx8mm-jaguar-dt510-v2.dts"
+DT_FILES:imx8mm-jaguar-dt510-v2 = "imx8mm-jaguar-dt510-v2.dts"
+
 COMPATIBLE_MACHINE:imx8mm-jaguar-sentai = ".*"
 COMPATIBLE_MACHINE:imx8mm-jaguar-dt510 = ".*"
 
@@ -23,7 +27,8 @@ python do_compile:append:imx8mm-jaguar-dt510() {
     import os
     import subprocess
 
-    dtb = os.path.join(d.getVar("B"), "imx8mm-jaguar-dt510.dtb")
+    dtb = os.path.join(d.getVar("B"),
+                       d.getVar("DT510_DTB_NAME") or "imx8mm-jaguar-dt510.dtb")
     properties = subprocess.check_output(
         ["fdtget", "-p", dtb, "/"], text=True).splitlines()
     expected = "display-boot-splash" in (d.getVar("DISTRO_FEATURES") or "").split()

@@ -49,6 +49,16 @@ do_install:append:imx8mm-jaguar-dt510() {
     install -m 0644 ${WORKDIR}/imx8mm-jaguar-dt510/asound.conf ${D}${datadir}/dynamicdevices/dt510-asound.conf
 }
 
+# Derive v2 from the shared file instead of copying all speaker/loop routing.
+# Keep both copies identical: the second is also bind-mounted by AVM containers.
+# Internal _taa5412_* helper names are retained to preserve the shared PCM graph.
+PACKAGE_ARCH:imx8mm-jaguar-dt510-v2 = "${MACHINE_ARCH}"
+do_install:append:imx8mm-jaguar-dt510-v2() {
+    for config in ${D}${sysconfdir}/asound.conf ${D}${datadir}/dynamicdevices/dt510-asound.conf; do
+        sed -i 's/^\([[:space:]]*card[[:space:]][[:space:]]*\)taa5412codec[[:space:]]*$/\1tac5212codec/' "$config"
+    done
+}
+
 FILES:${PN}:append:imx8mm-jaguar-dt510 = " \
     ${sysconfdir}/asound.conf \
     ${datadir}/dynamicdevices/dt510-asound.conf \
