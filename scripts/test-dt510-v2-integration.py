@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 import textwrap
 from types import SimpleNamespace
@@ -51,7 +52,54 @@ def recipe_function(recipe, name, d):
     exec(compile(textwrap.dedent(body), str(recipe), "exec"), {"d": d, "bb": BB})
 
 
+def shell_function(recipe, name, values):
+    body = re.search(r"^" + re.escape(name) + r"\(\)\s*\{\n(.*?)^\}",
+                     recipe.read_text(), re.M | re.S).group(1)
+    for key, value in values.items():
+        body = body.replace("${" + key + "}", str(value))
+    subprocess.run(["sh", "-eu", "-c", body], check=True, capture_output=True)
+
+
 class IntegrationTest(unittest.TestCase):
+    def test_v2_omits_prototype_mic_init_but_keeps_speakers(self):
+        recipe = ROOT / "recipes-bsp/dt510-audio-init/dt510-audio-init_1.0.bb"
+        source = ROOT / "recipes-bsp/alsa-state/alsa-state" / PARENT
+        text = recipe.read_text()
+        self.assertIn('PACKAGE_ARCH:' + V2 + ' = "${MACHINE_ARCH}"', text)
+        self.assertIn('SYSTEMD_SERVICE:${PN}:remove:' + V2 + ' = "taa5412-init.service"', text)
+        for machine in (PARENT, V2):
+            with self.subTest(machine=machine), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                values = {"D": work, "bindir": "/usr/bin", "systemd_unitdir": "/lib/systemd",
+                          "WORKDIR": source}
+                shell_function(recipe, "do_install", values)
+                if machine == V2:
+                    shell_function(recipe, "do_install:append:" + V2, values)
+                for name in ("dt510-ensure-asound-conf", "tas6424-init", "tas2563-init"):
+                    self.assertTrue((work / "usr/bin" / name).is_file())
+                    self.assertTrue((work / "lib/systemd/system" / (name + ".service")).is_file())
+                for path in (work / "usr/bin/taa5412-init", work / "lib/systemd/system/taa5412-init.service"):
+                    self.assertEqual(path.exists(), machine == PARENT)
+
+    def test_fallback_builds_only_selected_dtb_and_keeps_parent_include(self):
+        recipe = ROOT / "recipes-kernel/linux/linux-lmp-fslc-imx_%.bbappend"
+        for machine in (PARENT, V2):
+            with self.subTest(machine=machine), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                source = work / "kernel"
+                target = source / "arch/arm64/boot/dts"
+                target.mkdir(parents=True)
+                (target / "Makefile").touch()
+                for name in (PARENT, V2):
+                    (work / (name + ".dts")).write_text("/* controlled source fixture */\n")
+                values = {"WORKDIR": work, "S": source, "MACHINE": machine}
+                shell_function(recipe, "do_configure:append:" + PARENT, values)
+                if machine == V2:
+                    shell_function(recipe, "do_configure:append:" + V2, values)
+                self.assertEqual((target / "Makefile").read_text().splitlines(),
+                                 ["dtb-y += " + machine + ".dtb"])
+                self.assertTrue((target / (PARENT + ".dts")).is_file())
+
     def test_generated_boot_policy_for_both_machines(self):
         for machine in (PARENT, V2):
             for enabled in (False, True):

@@ -25,6 +25,10 @@ inherit systemd
 
 SYSTEMD_SERVICE:${PN} = "dt510-ensure-asound-conf.service tas6424-init.service tas2563-init.service taa5412-init.service"
 
+# V2 retains the speaker/configuration setup, not the prototype mic controls.
+PACKAGE_ARCH:imx8mm-jaguar-dt510-v2 = "${MACHINE_ARCH}"
+SYSTEMD_SERVICE:${PN}:remove:imx8mm-jaguar-dt510-v2 = "taa5412-init.service"
+
 COMPATIBLE_MACHINE = "imx8mm-jaguar-dt510"
 
 do_install() {
@@ -51,6 +55,12 @@ FILES:${PN} = " \
     ${systemd_unitdir}/system/tas2563-init.service \
     ${systemd_unitdir}/system/taa5412-init.service \
 "
+
+do_install:append:imx8mm-jaguar-dt510-v2() {
+    rm -f ${D}${bindir}/taa5412-init
+    rm -f ${D}${systemd_unitdir}/system/taa5412-init.service
+}
+FILES:${PN}:remove:imx8mm-jaguar-dt510-v2 = "${bindir}/taa5412-init ${systemd_unitdir}/system/taa5412-init.service"
 
 pkg_postinst:${PN}() {
     if [ -z "$D" ]; then

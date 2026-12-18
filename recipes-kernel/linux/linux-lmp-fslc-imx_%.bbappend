@@ -103,7 +103,9 @@ do_configure:append:imx8mm-jaguar-dt510(){
      if [ -f ${WORKDIR}/imx8mm-sw_pad_ctl-fields.h ]; then
          cp ${WORKDIR}/imx8mm-sw_pad_ctl-fields.h ${S}/arch/arm64/boot/dts
      fi
-     echo "dtb-y += imx8mm-jaguar-dt510.dtb" >> ${S}/arch/arm64/boot/dts/Makefile
+     if [ "${MACHINE}" = "imx8mm-jaguar-dt510" ]; then
+         echo "dtb-y += imx8mm-jaguar-dt510.dtb" >> ${S}/arch/arm64/boot/dts/Makefile
+     fi
  else
      bbwarn "imx8mm-jaguar-dt510.dts not found in ${WORKDIR}, skipping DTS copy"
  fi

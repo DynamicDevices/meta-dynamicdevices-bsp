@@ -53,6 +53,7 @@ Native local checks (no BitBake or board access):
 ```sh
 python3 scripts/test-dt510-v2.py -v
 python3 scripts/test-dt510-dtb-admission.py -v
+python3 scripts/test-dt510-v2-integration.py -v
 ```
 
 These check source selection/inheritance, the actual ALSA transformation through
@@ -72,8 +73,11 @@ prototype/v2 Wi-Fi SDIO, Bluetooth UART/flow control, ECSPI1/spidev, ZB_INT pinm
 and selected pinctrl/supply references. A source check preserves Wi-Fi/Bluetooth
 features and the shared firmware-parameter block while omitting v2 Zigbee software. These are inheritance checks,
 not module compatibility or on-air tests. The six display-guard checks passed
-earlier and their sources are unchanged: twelve checks total, none skipped in
-the full-source run. Reproduce the full
+earlier and their sources are unchanged; none were skipped in
+the full-source run. The seven integration checks also pass, covering the
+generated boot policy/defaults, boot assets, inherited compatibility, identical
+splash pixels, v2 audio-init packaging and fallback DTB targets: **19 native
+checks total**. Reproduce the full
 board check while that temporary fixture is available with:
 
 ```sh
