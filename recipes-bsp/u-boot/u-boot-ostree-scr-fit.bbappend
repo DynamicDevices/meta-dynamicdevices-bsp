@@ -19,11 +19,11 @@ python do_unpack:append() {
         if text.count(marker) != 1:
             bb.fatal('Display boot policy requires exactly one rollback selection')
         policy = (work / 'display-bootargs.cmd').read_text()
-        mode = ' video=HDMI-A-1:1280x720@60e' if d.getVar('MACHINE') == 'imx8mm-jaguar-dt510' else ''
+        mode = ' video=HDMI-A-1:1280x720@60e' if 'imx8mm-jaguar-dt510' in (d.getVar('MACHINEOVERRIDES') or '').split(':') else ''
         policy = policy.replace('@@AESL_DISPLAY_MODE@@', mode)
         footer.write_text(text.replace(marker, marker + policy + '\n'))
 }
-do_unpack[vardeps] += "DISTRO_FEATURES MACHINE"
+do_unpack[vardeps] += "DISTRO_FEATURES MACHINEOVERRIDES"
 
 SRC_URI:append:imx8mm-jaguar-sentai = " \
     file://boot.cmd \
@@ -42,6 +42,9 @@ python do_unpack:append:imx8mm-jaguar-dt510() {
     source = Path(d.getVar('WORKDIR')) / 'boot.cmd'
     marker = '@@DT510_HDMI_SPLASH@@\n'
     text = source.read_text()
+    # Select the Linux DT without renaming the inherited U-Boot control DT.
+    dtb = d.getVar('DT510_DTB_NAME') or 'imx8mm-jaguar-dt510.dtb'
+    text = text.replace('imx8mm-jaguar-dt510.dtb', dtb)
     if text.count(marker) != 1:
         bb.fatal('DT510 splash marker missing or duplicated')
     enabled = bb.utils.contains('MACHINE_FEATURES', 'hdmi-boot-splash', True, False, d)
@@ -52,7 +55,7 @@ python do_unpack:append:imx8mm-jaguar-dt510() {
         fragment = (source.parent / 'hdmi-splash.cmd').read_text()
         header.write_text(original + '\n' + fragment)
 }
-do_unpack[vardeps] += "MACHINE_FEATURES"
+do_unpack[vardeps] += "MACHINE_FEATURES DT510_DTB_NAME"
 
 SRC_URI:append:imx8mm-jaguar-inst = " \
     file://boot.cmd \

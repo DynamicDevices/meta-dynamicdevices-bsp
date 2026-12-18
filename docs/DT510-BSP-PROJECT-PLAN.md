@@ -147,29 +147,24 @@ identifies MAYA-W266 as **IW611**, providing Wi-Fi and Bluetooth without
 This is the requested work list, not implementation or hardware acceptance.
 Wi-Fi/Bluetooth configuration remains inherited; the local v2 implementation
 changes the microphone and omits Zigbee software while retaining its wired
-interface. Alex hardware-signed the fresh seven-day radio
-development grant on 18 December, independently verified through
-`action-approval-gui --verify`: original
-`/data_drive/security/config/ops-proposals/dt510-v2-radio-development-01a28965-20261218.json`,
-canonical digest `add02608cd77c6bb639327aee5cf3045de5e07dd11971f7cb98b56848936cd59`,
-expires **25 December 2026 at 14:39:24 GMT**. It covers the named desktop's
-microphone/radio source changes, local checks and documentation while retaining
-the wired interface. Reverify that original and live scope before each batch;
-this record grants no authority.
+interface. Alex subsequently authorised the native BSP review PR and a Foundries
+development build for prototype and v2. The queued CI configuration adds v2 only
+to the development ref; all other settings, including UAT, remain unchanged.
+This is preparation, not a triggered or successful build. Alex notes that
+Foundries may reject the new machine and asks to try it. Authority records
+remain in the private operations system, not this public BSP plan.
 
-Alex subsequently authorised a Foundries build and the native BSP review PR.
-The signed PR/build approval, independently verified on 18 December, is
-`/data_drive/security/config/ops-proposals/dt510-v2-pr-foundries-01a28965-20261218.json`
-(canonical digest `81d9b5a8b119c3c6f87c6ae9275738539073c88440b99dc58377f111b78655ac`).
-It retains the **25 December 2026, 14:39:24 GMT** expiry and covers the task BSP
-review branch/PR, genuine Preloop and CI-gated integration, necessary development
-CI machine selection and manifest pinning, and **one deliberate Foundries vixdt
-development run** for prototype and v2. The local CI configuration adds v2 only
-to the development ref; a parsed-config comparison confirms all other settings,
-including UAT, are unchanged. This is preparation, not a triggered or successful
-build. Alex notes that Foundries may reject the new machine and asks to try it.
-Reverify the original and actual source/service identities before execution.
-UAT promotion, board operations and local Yocto tasks remain excluded.
+PR #47's first Preloop review identified inherited boot/display integration gaps.
+The repair selects the v2 Linux DTB in the generated OSTree script and U-Boot
+environment defaults, without changing the U-Boot control DT or update policy.
+It also applies the existing DT510 display mode, splash rendering and boot-asset
+preparation/dependencies to v2. `scripts/test-dt510-v2-integration.py` executes
+the affected Python recipe helpers with controlled metadata and checks these
+paths without invoking BitBake. The parent-only `COMPATIBLE_MACHINE` expressions
+already accept v2 through its inherited parent override: pinned OE-Core
+`base.bbclass` matches against each `MACHINEOVERRIDES` token, not just `MACHINE`.
+No compatibility expansion is needed for either HDMI recipe. The new tests
+cover that distinction. Review and a real image build remain required.
 
 Assisted-by: Briar.
 

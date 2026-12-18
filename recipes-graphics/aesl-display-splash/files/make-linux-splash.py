@@ -9,7 +9,7 @@ from PIL import Image
 
 def render(machine, source, desktop, framebuffer):
     source, desktop, framebuffer = map(Path, (source, desktop, framebuffer))
-    if machine == "imx8mm-jaguar-dt510":
+    if machine in ("imx8mm-jaguar-dt510", "imx8mm-jaguar-dt510-v2"):
         spec = importlib.util.spec_from_file_location("uboot_splash", source.parent / "make-splash.py")
         generator = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(generator)

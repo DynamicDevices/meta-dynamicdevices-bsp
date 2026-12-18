@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Native tests for DT510-family boot/image helpers; never executes BitBake."""
+import importlib.util
+from pathlib import Path
+import re
+import shutil
+import tempfile
+import textwrap
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+PARENT = "imx8mm-jaguar-dt510"
+V2 = PARENT + "-v2"
+BOOT = ROOT / "recipes-bsp/u-boot"
+OSTREE = BOOT / "u-boot-ostree-scr-fit.bbappend"
+FIRMWARE = ROOT / "recipes-bsp/lmp-boot-firmware/lmp-boot-firmware.bbappend"
+IMAGE = ROOT / "recipes-samples/images/lmp-factory-image.bbappend"
+
+
+class Metadata:
+    def __init__(self, machine, work, display=True):
+        self.values = {
+            "MACHINE": machine,
+            "WORKDIR": str(work),
+            "MACHINEOVERRIDES": ":".join(dict.fromkeys(("imx8mm", PARENT, machine))),
+            "MACHINE_FEATURES": "hdmi-boot-splash" if display else "",
+            "DISTRO_FEATURES": "display-boot-splash" if display else "",
+            "DT510_DTB_NAME": V2 + ".dtb" if machine == V2 else None,
+        }
+
+    def getVar(self, name):
+        return self.values.get(name)
+
+
+def contains(name, item, yes, no, d):
+    return yes if item in (d.getVar(name) or "").split() else no
+
+
+def fatal(message):
+    raise AssertionError(message)
+
+
+BB = SimpleNamespace(utils=SimpleNamespace(contains=contains), fatal=fatal)
+
+
+def recipe_function(recipe, name, d):
+    text = recipe.read_text()
+    body = re.search(r"^python " + re.escape(name) + r"\(\) \{\n(.*?)^\}",
+                     text, re.M | re.S).group(1)
+    exec(compile(textwrap.dedent(body), str(recipe), "exec"), {"d": d, "bb": BB})
+
+
+class IntegrationTest(unittest.TestCase):
+    def test_generated_boot_policy_for_both_machines(self):
+        for machine in (PARENT, V2):
+            for enabled in (False, True):
+                with self.subTest(machine=machine, display=enabled), tempfile.TemporaryDirectory() as tmp:
+                    work = Path(tmp)
+                    source = BOOT / "u-boot-ostree-scr-fit" / PARENT
+                    for name in ("boot.cmd", "hdmi-splash.cmd"):
+                        shutil.copyfile(source / name, work / name)
+                    shutil.copyfile(BOOT / "u-boot-ostree-scr-fit/display-bootargs.cmd",
+                                    work / "display-bootargs.cmd")
+                    (work / "boot-header.cmd.in").write_text("# unchanged header\n")
+                    footer = "before\nrun bootcmd_rollback\nafter\n"
+                    (work / "boot-footer.cmd.in").write_text(footer)
+                    d = Metadata(machine, work, enabled)
+                    recipe_function(OSTREE, "do_unpack:append", d)
+                    recipe_function(OSTREE, "do_unpack:append:" + PARENT, d)
+                    script = (work / "boot.cmd").read_text()
+                    self.assertIn("setenv fdt_file_final " + machine + ".dtb", script)
+                    self.assertIn('echo "Using ' + machine + '.dtb"', script)
+                    self.assertNotIn("@@DT510_HDMI_SPLASH@@", script)
+                    result = (work / "boot-footer.cmd.in").read_text()
+                    if enabled:
+                        self.assertIn("video=HDMI-A-1:1280x720@60e", result)
+                    else:
+                        self.assertEqual(result, footer)
+                        self.assertEqual((work / "boot-header.cmd.in").read_text(),
+                                         "# unchanged header\n")
+
+    def test_v2_uboot_linux_fdt_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for name in ("custom-dtb.cfg", "01-customise-dtb.patch"):
+                shutil.copyfile(BOOT / "u-boot-fio" / PARENT / name, work / name)
+            recipe_function(BOOT / "u-boot-fio_%.bbappend", "do_unpack:append:" + V2,
+                            Metadata(V2, work))
+            for name in ("custom-dtb.cfg", "01-customise-dtb.patch"):
+                text = (work / name).read_text()
+                self.assertIn(V2 + ".dtb", text)
+                self.assertNotIn(PARENT + ".dtb", text)
+
+    def test_boot_firmware_preparation_and_dependencies(self):
+        for machine in (PARENT, V2):
+            with self.subTest(machine=machine), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                (work / PARENT).mkdir()
+                (work / PARENT / "zephyr.bin").write_bytes(b"controlled MCU fixture")
+                d = Metadata(machine, work)
+                recipe_function(FIRMWARE, "do_unpack:append", d)
+                self.assertEqual((work / "zephyr.bin").read_bytes(), b"controlled MCU fixture")
+                files = re.search(r'^LMP_BOOT_FIRMWARE_FILES:append:' + PARENT +
+                                  r' = "(.*)"$', FIRMWARE.read_text(), re.M).group(1)
+                files = re.sub(r"\$\{@(.*?)\}",
+                               lambda m: str(eval(m.group(1), {"d": d, "bb": BB})), files)
+                self.assertEqual(files.split(), ["zephyr.bin", "active-edge-splash-1280x720.bmp"])
+                for recipe in (FIRMWARE, IMAGE):
+                    expr = re.search(r'\[depends\] \+= "\$\{@(.*?)\}"',
+                                     recipe.read_text()).group(1)
+                    self.assertEqual(eval(expr, {"d": d, "bb": BB}),
+                                     "dt510-hdmi-splash:do_deploy")
+                    self.assertEqual(eval(expr, {"d": Metadata(machine, work, False), "bb": BB}), "")
+
+    def test_compatibility_uses_inherited_override_tokens(self):
+        # OE-Core base.bbclass at 87cadf62ba0d6b0fc3dc0151a5d320919b7eb1ab
+        # matches COMPATIBLE_MACHINE against each MACHINEOVERRIDES token.
+        for package in ("dt510-hdmi-test", "dt510-hdmi-splash"):
+            recipe = ROOT / f"recipes-bsp/{package}/{package}_1.0.bb"
+            pattern = re.search(r'^COMPATIBLE_MACHINE\s*=\s*"([^"]+)"',
+                                recipe.read_text(), re.M).group(1)
+            for machine in (PARENT, V2):
+                overrides = Metadata(machine, ".").getVar("MACHINEOVERRIDES").split(":")
+                self.assertTrue(any(re.match(pattern, token) for token in overrides))
+            self.assertFalse(re.match(pattern, "imx8mm-jaguar-screen"))
+
+    def test_v2_splash_matches_prototype_pixels(self):
+        from PIL import Image
+        script = ROOT / "recipes-graphics/aesl-display-splash/files/make-linux-splash.py"
+        spec = importlib.util.spec_from_file_location("linux_splash", script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        artwork = ROOT / "recipes-bsp/dt510-hdmi-splash/files/active-edge-splash-1920x1200.png"
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            results = []
+            for machine in (PARENT, V2):
+                desktop, framebuffer = work / (machine + ".png"), work / (machine + "-fb.png")
+                module.render(machine, artwork, desktop, framebuffer)
+                with Image.open(desktop) as image:
+                    self.assertEqual(image.size, (1280, 720))
+                    results.append(image.tobytes())
+                self.assertEqual(desktop.read_bytes(), framebuffer.read_bytes())
+            self.assertEqual(*results)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3,7 +3,7 @@
 
 # Variable flags do not support override-style suffixes. Both conditions keep
 # this dependency out of every other machine and the feature-off path.
-do_image_wic[depends] += "${@'dt510-hdmi-splash:do_deploy' if d.getVar('MACHINE') == 'imx8mm-jaguar-dt510' and bb.utils.contains('MACHINE_FEATURES', 'hdmi-boot-splash', True, False, d) else ''}"
+do_image_wic[depends] += "${@'dt510-hdmi-splash:do_deploy' if 'imx8mm-jaguar-dt510' in (d.getVar('MACHINEOVERRIDES') or '').split(':') and bb.utils.contains('MACHINE_FEATURES', 'hdmi-boot-splash', True, False, d) else ''}"
 
 # Manual diagnostic only: no boot service or automatic display takeover.
 CORE_IMAGE_BASE_INSTALL:append:imx8mm-jaguar-dt510 = " \

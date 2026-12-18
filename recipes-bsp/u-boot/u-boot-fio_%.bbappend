@@ -2,6 +2,20 @@ FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
 inherit lmp-signing-override
 
+# These inputs set Linux's FDT environment defaults, not U-Boot's control DT.
+# Transform only v2's unpacked copies; keep the prototype source files shared.
+python do_unpack:append:imx8mm-jaguar-dt510-v2() {
+    from pathlib import Path
+    work = Path(d.getVar('WORKDIR'))
+    for name in ('custom-dtb.cfg', '01-customise-dtb.patch'):
+        source = work / name
+        text = source.read_text()
+        if text.count('imx8mm-jaguar-dt510.dtb') != 1:
+            bb.fatal('DT510 Linux FDT default missing or duplicated in ' + name)
+        source.write_text(text.replace('imx8mm-jaguar-dt510.dtb', d.getVar('DT510_DTB_NAME')))
+}
+do_unpack[vardeps] += "DT510_DTB_NAME"
+
 SRC_URI:append:imx8mm-jaguar-sentai = " \
     file://custom-dtb.cfg \
     file://01-customise-dtb.patch \
