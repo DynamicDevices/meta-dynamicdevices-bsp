@@ -103,10 +103,19 @@ do_configure:append:imx8mm-jaguar-dt510(){
      if [ -f ${WORKDIR}/imx8mm-sw_pad_ctl-fields.h ]; then
          cp ${WORKDIR}/imx8mm-sw_pad_ctl-fields.h ${S}/arch/arm64/boot/dts
      fi
-     echo "dtb-y += imx8mm-jaguar-dt510.dtb" >> ${S}/arch/arm64/boot/dts/Makefile
+     if [ "${MACHINE}" = "imx8mm-jaguar-dt510" ]; then
+         echo "dtb-y += imx8mm-jaguar-dt510.dtb" >> ${S}/arch/arm64/boot/dts/Makefile
+     fi
  else
      bbwarn "imx8mm-jaguar-dt510.dts not found in ${WORKDIR}, skipping DTS copy"
  fi
+}
+
+# v2 extends the same canonical board DTS in the kernel fallback as in LMP.
+SRC_URI:append:imx8mm-jaguar-dt510-v2 = " file://imx8mm-jaguar-dt510-v2.dts"
+do_configure:append:imx8mm-jaguar-dt510-v2() {
+    install -m 0644 ${WORKDIR}/imx8mm-jaguar-dt510-v2.dts ${S}/arch/arm64/boot/dts/
+    echo "dtb-y += imx8mm-jaguar-dt510-v2.dtb" >> ${S}/arch/arm64/boot/dts/Makefile
 }
 
 SRC_URI:append:imx8mm-jaguar-inst = " \

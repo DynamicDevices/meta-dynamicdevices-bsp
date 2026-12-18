@@ -16,7 +16,7 @@ LMP_BOOT_FIRMWARE_FILES:append:imx93-jaguar-eink = " zephyr.bin"
 
 # Reuse the ordinary signed-OS boot-firmware delivery path; no copy service,
 # FAT writes, persistent environment edits or separate live deployment.
-do_install[depends] += "${@'dt510-hdmi-splash:do_deploy' if d.getVar('MACHINE') == 'imx8mm-jaguar-dt510' and bb.utils.contains('MACHINE_FEATURES', 'hdmi-boot-splash', True, False, d) else ''}"
+do_install[depends] += "${@'dt510-hdmi-splash:do_deploy' if 'imx8mm-jaguar-dt510' in (d.getVar('MACHINEOVERRIDES') or '').split(':') and bb.utils.contains('MACHINE_FEATURES', 'hdmi-boot-splash', True, False, d) else ''}"
 
 # Only add zephyr.bin source for Dynamic Devices machines that need it
 SRC_URI:append:imx8mm-jaguar-sentai = " file://zephyr.bin"
@@ -34,13 +34,13 @@ python do_unpack:append() {
     import shutil
 
     wd = d.getVar("WORKDIR")
-    machine = d.getVar("MACHINE")
+    overrides = (d.getVar("MACHINEOVERRIDES") or "").split(":")
     specs = (
         ("imx8mm-jaguar-dt510", os.path.join(wd, "imx8mm-jaguar-dt510", "zephyr.bin")),
         ("imx93-jaguar-eink", os.path.join(wd, "imx93-jaguar-eink", "zephyr.bin")),
     )
     for mach, src in specs:
-        if machine == mach:
+        if mach in overrides:
             dst = os.path.join(wd, "zephyr.bin")
             if os.path.isfile(src):
                 shutil.copy2(src, dst)

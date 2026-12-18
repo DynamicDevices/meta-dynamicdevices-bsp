@@ -11,6 +11,177 @@ Working document for aligning **Ollie Hull’s DT510 pinout / hardware specifica
 - Make the **i.MX 8M Mini Jaguar DT510** (`imx8mm-jaguar-dt510`) match the **approved hardware definition** in software (DT, drivers, tests).
 - Apply changes in **safe phases** so we do not destabilise **boot**, **OTA**, or **already-working** subsystems (e.g. Wi‑Fi, USB gadget audio, cellular) without intent.
 
+### Machine variants — 18 December 2026
+
+| `MACHINE` | Microphone configuration |
+|-----------|--------------------------|
+| `imx8mm-jaguar-dt510` | Existing prototype: TAA5412 at I²C2 address `0x51`. |
+| `imx8mm-jaguar-dt510-v2` | Extends the prototype: TAC5212 at I²C2 address `0x52`, AVDD 3.3 V, IOVDD 1.8 V. |
+
+Alex requested a separate `-v2` machine so later board differences can be added
+without changing prototype builds. The microphone path differs, and v2 omits
+Zigbee software while retaining its wired interface.
+The v2 machine requires the original machine configuration and adds its override;
+its DTS includes the original DTS and replaces the microphone card and codec.
+The kernel fallback and external `lmp-device-tree` recipe both select the v2 DTB.
+The U-Boot control DT and other hardware settings are inherited unchanged.
+
+Hardware evidence: schematic **202600 revision 1, sheet 3 of 25, AUDIO – MIC
+INPUT**, supplied on 18 December. Michael's clarification supplied by Alex:
+although U10 is drawn as TAC5301-Q1 and marked interchangeable, **only TAC5212
+will be fitted**. R335 straps address `0x52`; R334, the 12 V option, is DNP.
+The private schematic is not included in this repository. An older local archive
+has the same PDF filename but contains the MCU sheet; it is not this evidence.
+
+The existing Lore TAC5x1x backport supports `ti,tac5212` and remains shared with
+the separate cabin-loop TAC5301. V2 removes both TAA5412 feature choices and the
+experimental global TI OOT choice. It does not install TAA5412 firmware or its
+register-tuning scripts. The shared ALSA file is transformed at installation to
+bind the existing `driver_mic*` aliases to `tac5212codec`; speaker and loop routes
+are preserved, as are both canonical copies used by the host and AVM containers.
+Internal `_taa5412_*` PCM helper names intentionally remain unchanged.
+
+Initial capture setup: two differential analogue inputs, 48 kHz, two 32-bit I²S
+slots (3.072 MHz BCLK), inherited SAI5 pinmux/clocking, and the driver's default
+2.5 V reference/bias. **The bias is a bring-up starting point, not microphone
+qualification.** Confirm microphone requirements, off-sheet processor connections,
+I²C pull-up/host signal levels with 1.8 V IOVDD, and `MIC_GPIO1` before hardware
+acceptance. No reset or interrupt function is invented for that GPIO.
+
+Native local checks (no BitBake or board access):
+
+```sh
+python3 scripts/test-dt510-v2.py -v
+python3 scripts/test-dt510-dtb-admission.py -v
+python3 scripts/test-dt510-v2-integration.py -v
+```
+
+These check source selection/inheritance, the actual ALSA transformation through
+libasound, v2 node replacement/phandles compiled against a minimal fixture, and
+both variants' compiled-DTB display guard. Full board-DTS compilation additionally
+requires `DT510_KERNEL_SOURCE` pointing to a prepared include tree with the BSP's
+existing EVKB duplicate-label fix. The initial raw-source download was
+rate-limited; the missing headers were subsequently obtained through GitHub's
+contents API at kernel pin `e0f9e2afd4cff3f02d71891244b4aa5899dfc786`, with
+downloaded API blobs checked against their Git blob IDs. The input-event-code
+header's repository symlink was resolved to its pinned UAPI target.
+
+**Latest local result (18 December): all six v2 tests pass, including native
+compilation of both complete board DTS files**, using the prepared include tree
+at `/tmp/dt510-v2-includes-mgfkhpl3`. The complete-board check also compares
+prototype/v2 Wi-Fi SDIO, Bluetooth UART/flow control, ECSPI1/spidev, ZB_INT pinmux
+and selected pinctrl/supply references. A source check preserves Wi-Fi/Bluetooth
+features and the shared firmware-parameter block while omitting v2 Zigbee software. These are inheritance checks,
+not module compatibility or on-air tests. The six display-guard checks passed
+earlier and their sources are unchanged; none were skipped in
+the full-source run. The nine integration checks also pass, covering the
+generated boot policy/defaults, boot assets, inherited compatibility, identical
+splash pixels, v2 audio-init packaging, fallback DTB targets, registration and
+MCUboot/package metadata: **21 native
+checks total**. Reproduce the full
+board check while that temporary fixture is available with:
+
+```sh
+DT510_KERNEL_SOURCE=/tmp/dt510-v2-includes-mgfkhpl3 python3 scripts/test-dt510-v2.py -v
+```
+
+Prototype machine/DTS/ALSA source bytes, including pre-existing DTS edits, were
+preserved. These results do **not** establish BitBake metadata resolution, a
+successful image build, independent integration review or working hardware.
+Those remain outstanding; Yocto tasks require an approved remote builder.
+
+#### Outstanding v2 work — MAYA-W266 and Zigbee capability
+
+Alex reports that Michael is fitting **MAYA-W266** and initially confirmed that
+v2 has no Zigbee support (18 December 2026). Alex subsequently states **“Wifi is
+the same”** and supplies Michael's clarification: **“It's not any different”**
+and **“The Zigbee interface is still there.”** This confirms that the physical
+interface remains; it does not establish functional IEEE 802.15.4 support.
+The [u-blox product information](https://www.u-blox.com/en/product/maya-w2-series)
+identifies MAYA-W266 as **IW611**, providing Wi-Fi and Bluetooth without
+802.15.4. Do not treat it as the IW612-based MAYA-W276.
+
+1. [x] Record Alex's confirmation that Wi-Fi wiring is unchanged and Michael's
+   clarification that the Zigbee interface remains. Reuse the existing wiring
+   definition; a separate Wi-Fi sheet is no longer a blanket prerequisite.
+   Ask only for a specific unresolved net, level or population detail if one
+   affects a necessary change. This is supplied information, not a bench result.
+2. [x] Alex explicitly confirmed **“yes v2 should omit zigbee software”**
+   (18 December). The v2 machine now removes only the inherited `zigbee`
+   feature. The existing factory-image feature gate consequently omits
+   `lmp-feature-zigbee.inc`, which selects `zigbee-rcp-apps` and
+   `zigbee-rcp-sdk`. The prototype retains that feature and its packages.
+   **ECSPI1/spidev, ZB_INT pin configuration and ECSPI2 CAN remain unchanged.**
+   No physical-interface removal or speculative firmware alteration is needed.
+   Image-manifest verification remains part of the outstanding build acceptance.
+3. [ ] Qualify the existing NXP Wi-Fi/Bluetooth stack for IW611: verify its SDIO
+   identity, the selected driver revision, firmware and module parameters,
+   Bluetooth firmware/UART settings, and any module-specific regulatory or
+   calibration requirements. The current `SDIW612` block selects
+   `nxp/sduart_nw61x_v1.bin.se`; compatibility with MAYA-W266 is **not yet proven**.
+   Do not simply remove `nxpiw612-sdio`: it currently selects shared firmware
+   and utilities, and its name alone does not establish incompatibility.
+   Source checks on 18 December establish that the pinned NXP WLAN driver
+   (`5ad19e194f49ed9447bee7864eb562618ccaf9b1`) enables `CONFIG_SD9177=y`,
+   accepts SDIO device `0x0205`, and maps `CARD_SD9177` to **`"SDIW612"`**
+   (`mlan/mlan_decl.h:474`). Its A1 SDIO/UART firmware constant is the same
+   `nxp/sduart_nw61x_v1.bin.se` selected here (`mlinux/moal_sdio.h:172`).
+   Keep these family/package/configuration names; do not rename them to IW611.
+   The manifest-pinned meta-freescale firmware recipe selects imx-firmware
+   `2978f3c88d6bcc5695a7b45f1936f18d31eebfa8` and provides the inherited
+   `linux-firmware-nxpiw612-sdio` package alias.
+
+   The pinned kernel (`e0f9e2afd4cff3f02d71891244b4aa5899dfc786`)
+   `drivers/bluetooth/btnxpuart.c` supports the inherited
+   `nxp,88w8997-bt` compatible and contains 61x chip-ID/firmware selection.
+   Do not invent an `nxp,iw611-bt` compatible: it is absent from that driver's
+   match table. Retain the existing UART/flow-control and 3 Mbaud initialized
+   firmware setting pending module-specific evidence.
+
+   These source findings explain the existing shared configuration; they do
+   **not** prove the exact MAYA-W266 variant's firmware/calibration suitability,
+   regulatory configuration or initialized UART rate. `cal_data_cfg=none`
+   remains inherited, not newly qualified. Preserve the existing signed versus
+   development firmware policy. No radio firmware, security setting or wiring
+   change has been justified or made by this source check.
+4. [ ] Validate the resulting v2 image on the new board: Wi-Fi enumeration,
+   association/DHCP/data transfer and reconnect, plus Bluetooth enumeration and
+   pairing. Check Zigbee software against the resolved capability/intent,
+   preserve the wired interface, and confirm prototype selection is unchanged.
+
+This is the requested work list, not implementation or hardware acceptance.
+Wi-Fi/Bluetooth configuration remains inherited; the local v2 implementation
+changes the microphone and omits Zigbee software while retaining its wired
+interface. Alex subsequently authorised the native BSP review PR and a Foundries
+development build for prototype and v2. The queued CI configuration adds v2 only
+to the development ref; all other settings, including UAT, remain unchanged.
+This is preparation, not a triggered or successful build. Alex notes that
+Foundries may reject the new machine and asks to try it. Authority records
+remain in the private operations system, not this public BSP plan.
+
+PR #47's first Preloop review identified inherited boot/display integration gaps.
+The repair selects the v2 Linux DTB in the generated OSTree script and U-Boot
+environment defaults, without changing the U-Boot control DT or update policy.
+It also applies the existing DT510 display mode, splash rendering and boot-asset
+preparation/dependencies to v2. `scripts/test-dt510-v2-integration.py` executes
+the affected Python recipe helpers with controlled metadata and checks these
+paths without invoking BitBake. The parent-only `COMPATIBLE_MACHINE` expressions
+already accept v2 through its inherited parent override: pinned OE-Core
+`base.bbclass` matches against each `MACHINEOVERRIDES` token, not just `MACHINE`.
+No compatibility expansion is needed for either HDMI recipe. The new tests
+cover that distinction. Review and a real image build remain required.
+
+Later review also identified exact-machine assumptions in device registration
+and optional MCUboot configuration. V2 now explicitly reuses the DT510 script
+and MCUboot variant; script contents and MCU security configuration are unchanged.
+Board-script packaging uses a distinct v2 machine architecture because its
+microphone tools differ. GitHub CI now runs all three native suites and includes
+their source paths in its triggers. CI uses the controlled DTS fixture unless a
+prepared kernel include tree is supplied; full-board compilation and the actual
+Foundries image build remain separate evidence.
+
+Assisted-by: Briar.
+
 ---
 
 ## 2. Source of truth (hardware)

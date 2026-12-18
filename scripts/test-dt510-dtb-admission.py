@@ -13,17 +13,18 @@ RECIPE = ROOT / "recipes-bsp/device-tree/lmp-device-tree.bbappend"
 
 
 class DtbAdmissionTest(unittest.TestCase):
-    def run_guard(self, features, property_present):
+    def run_guard(self, features, property_present, dtb_name=None):
         source = RECIPE.read_text()
         body = source.split('python do_compile:append:imx8mm-jaguar-dt510() {\n', 1)[1].split('\n}', 1)[0]
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             prop = 'aesl,continuous-display-v1;' if property_present else ''
             subprocess.run(
-                ['dtc', '-I', 'dts', '-O', 'dtb', '-o', str(root / 'imx8mm-jaguar-dt510.dtb')],
+                ['dtc', '-I', 'dts', '-O', 'dtb', '-o',
+                 str(root / (dtb_name or 'imx8mm-jaguar-dt510.dtb'))],
                 input='/dts-v1/; / { ' + prop + ' };', text=True, check=True,
                 capture_output=True)
-            values = {'B': temp, 'DISTRO_FEATURES': features}
+            values = {'B': temp, 'DISTRO_FEATURES': features, 'DT510_DTB_NAME': dtb_name}
 
             def fatal(message):
                 raise RuntimeError(message)
@@ -45,6 +46,13 @@ class DtbAdmissionTest(unittest.TestCase):
     def test_headless_rejects_unexpected_opt_in(self):
         with self.assertRaisesRegex(RuntimeError, 'compiled DTB'):
             self.run_guard('', True)
+
+    def test_v2_headed_checks_its_own_dtb(self):
+        self.run_guard('display-boot-splash', True, 'imx8mm-jaguar-dt510-v2.dtb')
+
+    def test_v2_headless_rejects_unexpected_opt_in(self):
+        with self.assertRaisesRegex(RuntimeError, 'compiled DTB'):
+            self.run_guard('', True, 'imx8mm-jaguar-dt510-v2.dtb')
 
 
 if __name__ == '__main__':
