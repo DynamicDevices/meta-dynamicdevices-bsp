@@ -61,6 +61,40 @@ def shell_function(recipe, name, values):
 
 
 class IntegrationTest(unittest.TestCase):
+    def test_registration_installs_inherited_dt510_script(self):
+        recipe = ROOT / "recipes-support/lmp-device-auto-register/lmp-device-auto-register.bbappend"
+        text = recipe.read_text()
+        variant = re.search(r'^LMP_REGISTER_SCRIPT_MACHINE:' + PARENT + r' = "([^"]+)"',
+                            text, re.M).group(1)
+        self.assertIn('LMP_REGISTER_SCRIPT_MACHINE ?= "${MACHINE}"', text)
+        self.assertIn('file://' + variant + '/lmp-device-auto-register', text)
+        for machine in (PARENT, V2):
+            with self.subTest(machine=machine), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                (work / variant).mkdir()
+                source = work / variant / "lmp-device-auto-register"
+                source.write_text("# controlled registration fixture; never executed\n")
+                image = work / "image"
+                shell_function(recipe, "do_install:append", {
+                    "WORKDIR": work, "MACHINE": machine, "LMP_REGISTER_SCRIPT_MACHINE": variant,
+                    "D": image, "bindir": "/usr/bin"})
+                self.assertEqual((image / "usr/bin/lmp-device-auto-register").read_bytes(),
+                                 source.read_bytes())
+
+    def test_mcuboot_variant_and_script_package_arch(self):
+        variables = (ROOT / "conf/machine/include/mcuboot-pmu-vars.inc").read_text()
+        variant = re.search(r'^MCU_PMU_VARIANT:' + PARENT + r' = "([^"]+)"',
+                            variables, re.M).group(1)
+        recipe = (ROOT / "recipes-bsp/mcuboot/mcuboot_git.bb").read_text()
+        for machine in (PARENT, V2):
+            self.assertIn(PARENT, Metadata(machine, ".").getVar("MACHINEOVERRIDES").split(":"))
+            config = variant + ".mcuboot.kconfig"
+            self.assertIn("file://" + config, recipe)
+            self.assertTrue((ROOT / "recipes-bsp/mcuboot/files" / config).is_file())
+            self.assertEqual("mcuboot-" + variant + ".bin", "mcuboot-" + PARENT + ".bin")
+        board_scripts = (ROOT / "recipes-bsp/board-scripts/board-scripts_1.0.bb").read_text()
+        self.assertIn('PACKAGE_ARCH:' + V2 + ' = "${MACHINE_ARCH}"', board_scripts)
+
     def test_v2_omits_prototype_mic_init_but_keeps_speakers(self):
         recipe = ROOT / "recipes-bsp/dt510-audio-init/dt510-audio-init_1.0.bb"
         source = ROOT / "recipes-bsp/alsa-state/alsa-state" / PARENT

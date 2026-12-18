@@ -137,3 +137,6 @@ RDEPENDS:${PN}:append:imx8mm-jaguar-dt510 = " libgpiod-tools alsa-utils bluez5 c
 # SE050 Foundries manufacturing provision (production-test step 4b).
 # pkcs11-tool is a binary from opensc — RDEPENDS must use the package name.
 RDEPENDS:${PN}:append:imx8mm-jaguar-dt510 = "${@' opensc optee-client' if bb.utils.contains('MACHINE_FEATURES', 'se05x', True, False, d) else ''}"
+
+# V2 omits prototype microphone tools; keep shared-feed package identities apart.
+PACKAGE_ARCH:imx8mm-jaguar-dt510-v2 = "${MACHINE_ARCH}"

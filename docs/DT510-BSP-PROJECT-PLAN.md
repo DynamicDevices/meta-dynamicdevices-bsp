@@ -74,9 +74,10 @@ and selected pinctrl/supply references. A source check preserves Wi-Fi/Bluetooth
 features and the shared firmware-parameter block while omitting v2 Zigbee software. These are inheritance checks,
 not module compatibility or on-air tests. The six display-guard checks passed
 earlier and their sources are unchanged; none were skipped in
-the full-source run. The seven integration checks also pass, covering the
+the full-source run. The nine integration checks also pass, covering the
 generated boot policy/defaults, boot assets, inherited compatibility, identical
-splash pixels, v2 audio-init packaging and fallback DTB targets: **19 native
+splash pixels, v2 audio-init packaging, fallback DTB targets, registration and
+MCUboot/package metadata: **21 native
 checks total**. Reproduce the full
 board check while that temporary fixture is available with:
 
@@ -169,6 +170,15 @@ already accept v2 through its inherited parent override: pinned OE-Core
 `base.bbclass` matches against each `MACHINEOVERRIDES` token, not just `MACHINE`.
 No compatibility expansion is needed for either HDMI recipe. The new tests
 cover that distinction. Review and a real image build remain required.
+
+Later review also identified exact-machine assumptions in device registration
+and optional MCUboot configuration. V2 now explicitly reuses the DT510 script
+and MCUboot variant; script contents and MCU security configuration are unchanged.
+Board-script packaging uses a distinct v2 machine architecture because its
+microphone tools differ. GitHub CI now runs all three native suites and includes
+their source paths in its triggers. CI uses the controlled DTS fixture unless a
+prepared kernel include tree is supplied; full-board compilation and the actual
+Foundries image build remain separate evidence.
 
 Assisted-by: Briar.
 

@@ -12,6 +12,12 @@ on:
       - '**/*.patch'
       - 'scripts/kernel-patch-lint.py'
       - 'scripts/test-dt510-display-handover.py'
+      - 'scripts/test-dt510-v2.py'
+      - 'scripts/test-dt510-v2-integration.py'
+      - 'scripts/test-dt510-dtb-admission.py'
+      - '**/*.dts'
+      - '**/*.dtsi'
+      - 'recipes-graphics/aesl-display-splash/files/make-linux-splash.py'
       - 'scripts/test-display-bootargs-slre.py'
       - 'scripts/display-bootargs-slre-probe.c'
       - 'recipes-bsp/u-boot/u-boot-ostree-scr-fit/display-bootargs.cmd'
@@ -27,6 +33,12 @@ on:
       - '**/*.patch'
       - 'scripts/kernel-patch-lint.py'
       - 'scripts/test-dt510-display-handover.py'
+      - 'scripts/test-dt510-v2.py'
+      - 'scripts/test-dt510-v2-integration.py'
+      - 'scripts/test-dt510-dtb-admission.py'
+      - '**/*.dts'
+      - '**/*.dtsi'
+      - 'recipes-graphics/aesl-display-splash/files/make-linux-splash.py'
       - 'scripts/test-display-bootargs-slre.py'
       - 'scripts/display-bootargs-slre-probe.c'
       - 'recipes-bsp/u-boot/u-boot-ostree-scr-fit/display-bootargs.cmd'
@@ -50,10 +62,10 @@ jobs:
 
     steps:
       - name: Checkout BSP layer
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Checkout distro layer
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: DynamicDevices/meta-dynamicdevices-distro
           path: meta-dynamicdevices-distro
@@ -69,9 +81,20 @@ jobs:
       - name: Execute native DT510 handover admission fixtures
         run: python3 scripts/test-dt510-display-handover.py
 
+      - name: Install native v2 fixture dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends device-tree-compiler libasound2t64 python3-pil
+
+      - name: Execute native DT510 v2 fixtures
+        run: |
+          /usr/bin/python3 scripts/test-dt510-v2.py -v
+          /usr/bin/python3 scripts/test-dt510-dtb-admission.py -v
+          /usr/bin/python3 scripts/test-dt510-v2-integration.py -v
+
       - name: Upload JSON report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: yocto-lens-json
           path: ${{ runner.temp }}/yocto-lens/yocto-lens-dd-layers.json
@@ -79,7 +102,7 @@ jobs:
 
       - name: Upload SARIF report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: yocto-lens-sarif
           path: ${{ runner.temp }}/yocto-lens/yocto-lens-dd-layers.sarif

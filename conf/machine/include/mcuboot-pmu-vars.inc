@@ -2,6 +2,7 @@
 # Override per-machine in this file only (not in distro).
 
 MCU_PMU_VARIANT ?= "${MACHINE}"
+MCU_PMU_VARIANT:imx8mm-jaguar-dt510 = "imx8mm-jaguar-dt510"
 MCUBOOT_BOARD ?= "mcxc444"
 
 # Kconfig basename under recipes-bsp/mcuboot/files/ (see mcuboot_git.bb SRC_URI).
