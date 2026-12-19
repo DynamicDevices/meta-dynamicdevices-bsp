@@ -60,8 +60,10 @@ recording speech. Do not deploy to UAT or customer devices for these checks.
 
 - [ ] Record the fitted module variant, kernel/driver/firmware versions,
   firmware-loading evidence and relevant kernel errors. The hardware is
-  IW611; the inherited mwifiex implementation may report `SDIW612` and uses
-  `nxp/sduart_nw61x_v1.bin.se`. That internal name is not proof of the wrong
+  IW611; the inherited NXP Wi-Fi SDK MLAN/MOAL modules (`mlan`/`moal`) may
+  report `SDIW612` and use `nxp/sduart_nw61x_v1.bin.se`. Their source repository
+  is `nxp-imx/mwifiex.git`, not the upstream kernel `mwifiex` driver. That
+  internal card name is not proof of the wrong
   fitted part. Do not substitute firmware or rename compatibles on that basis.
 - [ ] Confirm the exact variant's firmware/calibration suitability, regulatory
   country/channel settings, antenna arrangement, UART flow control and
