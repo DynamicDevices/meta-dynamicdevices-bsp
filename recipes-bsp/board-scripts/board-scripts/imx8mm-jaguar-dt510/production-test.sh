@@ -27,6 +27,21 @@ DONE_WAV="${BSP_SHARE}/tests-all-completed-stereo-48k.wav"
 FALLBACK_WAV="/usr/share/sounds/alsa/Front_Left.wav"
 LOG=""
 
+# V2 retains the parent's test sequence and ALSA aliases, but not its component
+# names. Match a whole NUL-separated compatible token: v2 also lists the parent.
+set_board_component_labels() {
+	local compatible_file=${1:-/proc/device-tree/compatible}
+	DRIVER_MIC_CODEC=TAA5412
+	RADIO_MODULE=MAYA-W2/IW612
+	if [[ -r "$compatible_file" ]] &&
+		tr '\0' '\n' <"$compatible_file" | grep -Fxq 'fsl,imx8mm-jaguar-dt510-v2'; then
+		DRIVER_MIC_CODEC=TAC5212
+		RADIO_MODULE=MAYA-W266/IW611
+	fi
+}
+
+set_board_component_labels
+
 while [[ $# -gt 0 ]]; do
 	case $1 in
 	--ignore-container-errors)
@@ -209,7 +224,7 @@ driver_mic_test() {
 	read -r -p "Press RETURN and speak toward the driver mic..."
 	arecord -q -D driver_mic -f S16_LE -r 48000 -c 2 -d 5 "$rec"
 	capture_has_signal "$rec" ||
-		fail "driver_mic captured pure silence — TAA5412 capture path dead (not just quiet)"
+		fail "driver_mic captured pure silence — ${DRIVER_MIC_CODEC} capture path dead (not just quiet)"
 	playback_wav "$rec" driver_speaker
 	rm -f "$rec"
 	confirm_yes "Did you hear the driver mic recording on the driver speaker?"
@@ -349,7 +364,7 @@ test_ble() {
 	# This does not depend on the RF environment, unlike counting advertisers.
 	hciconfig >/dev/null 2>&1 && hciconfig | grep -q '^hci' ||
 		bluetoothctl list 2>/dev/null | grep -qi 'Controller' ||
-		fail "no Bluetooth controller enumerated — radio not present/bound (check MAYA-W2/IW612 + firmware)"
+		fail "no Bluetooth controller enumerated — radio not present/bound (check ${RADIO_MODULE} + firmware)"
 	bluetoothctl power on
 	bluetoothctl show 2>/dev/null | grep -qi 'Powered: yes' ||
 		fail "Bluetooth controller present but will not power on"
