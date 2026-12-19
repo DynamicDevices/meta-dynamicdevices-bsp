@@ -61,6 +61,59 @@ def shell_function(recipe, name, values):
 
 
 class IntegrationTest(unittest.TestCase):
+    def production_function(self, name):
+        script = ROOT / "recipes-bsp/board-scripts/board-scripts" / PARENT / "production-test.sh"
+        body = re.search(r"^" + re.escape(name) + r"\(\) \{\n(.*?)^\}",
+                         script.read_text(), re.M | re.S)
+        self.assertIsNotNone(body, name)
+        return name + "() {\n" + body.group(1) + "\n}\n"
+
+    def test_production_component_labels_follow_exact_board_compatible(self):
+        function = self.production_function("set_board_component_labels")
+        cases = (
+            (b"fsl," + PARENT.encode() + b"\0fsl,imx8mm\0", "TAA5412|MAYA-W2/IW612"),
+            (b"fsl," + V2.encode() + b"\0fsl," + PARENT.encode() + b"\0", "TAC5212|MAYA-W266/IW611"),
+            (b"fsl," + PARENT.encode() + b"\0fsl," + V2.encode() + b"\0", "TAC5212|MAYA-W266/IW611"),
+            (b"fsl," + V2.encode() + b"0\0", "TAA5412|MAYA-W2/IW612"),
+            (b"", "TAA5412|MAYA-W2/IW612"),
+            (None, "TAA5412|MAYA-W2/IW612"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            compatible = Path(tmp) / "compatible"
+            for content, expected in cases:
+                with self.subTest(content=content):
+                    if content is None:
+                        compatible.unlink()
+                    else:
+                        compatible.write_bytes(content)
+                    result = subprocess.run(["bash", "-euo", "pipefail", "-c", function +
+                        'set_board_component_labels "$1"\n'
+                        'printf "%s|%s" "$DRIVER_MIC_CODEC" "$RADIO_MODULE"',
+                        "fixture", str(compatible)], check=True, capture_output=True, text=True)
+                    self.assertEqual(result.stdout, expected)
+
+    def test_production_failures_name_selected_components_without_device_access(self):
+        # Execute only extracted functions, with every hardware-facing command
+        # stubbed. Never source the complete manufacturing/provisioning script.
+        stubs = """
+step_optional() { return 0; }
+read() { return 0; }
+arecord() { :; }
+capture_has_signal() { return 1; }
+hciconfig() { return 1; }
+bluetoothctl() { return 1; }
+fail() { printf '%s\\n' "$*"; exit 1; }
+"""
+        for codec, radio in (("TAA5412", "MAYA-W2/IW612"), ("TAC5212", "MAYA-W266/IW611")):
+            for function, expected in (("driver_mic_test", codec), ("test_ble", radio)):
+                with self.subTest(codec=codec, function=function):
+                    command = stubs + self.production_function(function) + function
+                    result = subprocess.run(["bash", "-euo", "pipefail", "-c", command],
+                        env={"PATH": "/usr/bin:/bin", "DRIVER_MIC_CODEC": codec, "RADIO_MODULE": radio},
+                        capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(expected, result.stdout)
+
     def test_registration_installs_inherited_dt510_script(self):
         recipe = ROOT / "recipes-support/lmp-device-auto-register/lmp-device-auto-register.bbappend"
         text = recipe.read_text()

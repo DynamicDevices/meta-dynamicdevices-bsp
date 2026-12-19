@@ -150,6 +150,17 @@ identifies MAYA-W266 as **IW611**, providing Wi-Fi and Bluetooth without
    preserve the wired interface, and confirm prototype selection is unchanged.
 
 This is the requested work list, not implementation or hardware acceptance.
+The [v2 hardware acceptance checklist](DT510-V2-HARDWARE-ACCEPTANCE.md) records
+the planned 48 kHz capture/playback, radio and no-Zigbee-software checks, their
+electrical prerequisites and prototype regression expectations. All hardware
+checks remain not run. Manufacturing diagnostics select component names from
+the exact booted v2 compatible token; the shared test/provisioning sequence,
+ALSA aliases and prototype labels are unchanged.
+The 19 December readiness update adds two native integration checks for board
+identity selection and the actual failure messages, using stubbed hardware
+commands. All **23 native checks** pass, including both complete board-DTS
+compilations; no board, provisioning or image-build acceptance is implied.
+
 Wi-Fi/Bluetooth configuration remains inherited; the local v2 implementation
 changes the microphone and omits Zigbee software while retaining its wired
 interface. Alex subsequently authorised the native BSP review PR and a Foundries
