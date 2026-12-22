@@ -4,6 +4,7 @@
 # Upstream 44.0.2 requires Rust >=1.65 and maturin >=1,<2, within Scarthgap's
 # existing host toolchain. Build and import compatibility must still be tested.
 SUMMARY = "Host cryptography dependency for Espressif image packaging"
+require esp32s31-native-only.inc
 HOMEPAGE = "https://cryptography.io/"
 LICENSE = "Apache-2.0 | BSD-3-Clause"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=8c3617db4fb6fae01f1d253ab91511e4 \
