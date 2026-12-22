@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Briar <briar@localhost>
+Subject: [PATCH] Isolate ESP32-S31 overrides for a Scarthgap integration candidate
+
+Keep the vendor source pin and apply this patch explicitly in the isolated
+integration stack. Scarthgap compatibility is a candidate under test, not a
+claim of released support. Scope shared-recipe modifications so adding the
+layer cannot replace another machine's bootloader or firmware.
+
+Upstream-Status: Inappropriate [release-specific integration candidate]
+Assisted-by: Briar
+
+diff --git a/conf/layer.conf b/conf/layer.conf
+--- a/conf/layer.conf
++++ b/conf/layer.conf
+@@ -14,5 +14,5 @@ BBFILE_PRIORITY_espressif = "6"
+ LAYERDEPENDS_espressif = "core"
+-LAYERSERIES_COMPAT_espressif = "wrynose"
++LAYERSERIES_COMPAT_espressif = "scarthgap"
+ 
+ # Save layer dir for recipes
+ ESPRESSIFLAYERDIR := "${LAYERDIR}"
+@@ -22,2 +22,2 @@ ESPRESSIFLAYERDIR := "${LAYERDIR}"
+ # meta-python ships 2.1.0b1; esptool's declared range is reedsolo>=1.5.3,<1.8.
+-PREFERRED_VERSION_python3-reedsolo ?= "1.7.0"
++PREFERRED_VERSION_python3-reedsolo:esp32s31 ?= "1.7.0"
+diff --git a/recipes-bsp/u-boot/u-boot_%.bbappend b/recipes-bsp/u-boot/u-boot_%.bbappend
+--- a/recipes-bsp/u-boot/u-boot_%.bbappend
++++ b/recipes-bsp/u-boot/u-boot_%.bbappend
+@@ -7,3 +7,3 @@
+ # needed so SRC_URI can reference files under ./u-boot/ below.
+-FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
++FILESEXTRAPATHS:prepend:esp32s31 := "${THISDIR}/${PN}:"
+ 
+@@ -14,4 +14,4 @@ UBOOT_SRCREV = "e5dff8d374ae3f68c1a3a09346be0cfb17b7df60"
+ 
+-SRC_URI = "${UBOOT_GIT_URL};protocol=${UBOOT_GIT_PROTOCOL};branch=${UBOOT_GIT_BRANCH}"
+-SRCREV = "${UBOOT_SRCREV}"
++SRC_URI:esp32s31 = "${UBOOT_GIT_URL};protocol=${UBOOT_GIT_PROTOCOL};branch=${UBOOT_GIT_BRANCH}"
++SRCREV:esp32s31 = "${UBOOT_SRCREV}"
+ 
+@@ -19,3 +19,3 @@
+ # this boot flow is the only one that builds either.
+-SRC_URI:append = " \
++SRC_URI:append:esp32s31 = " \
+     file://0001-scripts-dtc-pylibfdt-use-SWIG_AppendOutput.patch \
+@@ -24,3 +24,3 @@
+ 
+-COMPATIBLE_MACHINE = "esp32s31"
++COMPATIBLE_MACHINE:esp32s31 = "esp32s31"
+ 
+@@ -28,6 +28,6 @@
+ # .dtsi needs OPENSBI pointing at a built fw_dynamic.bin in DEPLOY_DIR_IMAGE.
+-do_compile[depends] += "opensbi:do_deploy"
+-EXTRA_OEMAKE:append = " OPENSBI=${DEPLOY_DIR_IMAGE}/fw_dynamic.bin"
++do_compile[depends] += "${@'opensbi:do_deploy' if 'esp32s31' in d.getVar('MACHINEOVERRIDES').split(':') else ''}"
++EXTRA_OEMAKE:append:esp32s31 = " OPENSBI=${DEPLOY_DIR_IMAGE}/fw_dynamic.bin"
+ 
+-do_deploy:append() {
++do_deploy:append:esp32s31() {
+ 	# Binman-produced FIT (OpenSBI fw_dynamic + U-Boot proper) and the
+diff --git a/recipes-bsp/opensbi/opensbi_%.bbappend b/recipes-bsp/opensbi/opensbi_%.bbappend
+--- a/recipes-bsp/opensbi/opensbi_%.bbappend
++++ b/recipes-bsp/opensbi/opensbi_%.bbappend
+@@ -5,5 +5,5 @@
+ 
+-COMPATIBLE_MACHINE = "esp32s31"
++COMPATIBLE_MACHINE:esp32s31 = "esp32s31"
+ 
+-RISCV_SBI_PLAT = "generic"
++RISCV_SBI_PLAT:esp32s31 = "generic"
+ 
+@@ -16,9 +16,9 @@ OPENSBI_SRCREV = "6597eea853574f697ebfa4a77db552a6977459bf"
+ # default on the make command line.
+-RISCV_SBI_FW_TEXT_START = "0x2F000000"
+-EXTRA_OEMAKE:append = " PLATFORM_DEFCONFIG=esp32s31_defconfig"
++RISCV_SBI_FW_TEXT_START:esp32s31 = "0x2F000000"
++EXTRA_OEMAKE:append:esp32s31 = " PLATFORM_DEFCONFIG=esp32s31_defconfig"
+ 
+-SRC_URI = "${OPENSBI_GIT_URL};protocol=${OPENSBI_GIT_PROTOCOL};branch=${OPENSBI_GIT_BRANCH}"
+-SRCREV = "${OPENSBI_SRCREV}"
++SRC_URI:esp32s31 = "${OPENSBI_GIT_URL};protocol=${OPENSBI_GIT_PROTOCOL};branch=${OPENSBI_GIT_BRANCH}"
++SRCREV:esp32s31 = "${OPENSBI_SRCREV}"
+ 
+-do_install() {
++do_install:esp32s31() {
+ 	oe_runmake DESTDIR=${D} install
+@@ -33,3 +33,3 @@
+ # that matches nothing, and this defconfig only produces fw_dynamic.
+-do_deploy () {
++do_deploy:esp32s31 () {
+ 	for fwdir in ${D}/share/opensbi/*/${RISCV_SBI_PLAT}/firmware; do
