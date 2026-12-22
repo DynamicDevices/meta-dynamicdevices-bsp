@@ -1,6 +1,6 @@
 # Host-only dependency of esptool >=5.3 (requires cryptography >=43).
 # Source/checksums/crate locks: OE-core bba638620fd241cb43b5c7b64e07e84b4dff6024.
-# No target recipe or existing profile changes; loaded only with meta-espressif.
+# No target recipe; discovered only for S31 with meta-espressif enabled.
 # Upstream 44.0.2 requires Rust >=1.65 and maturin >=1,<2, within Scarthgap's
 # existing host toolchain. Build and import compatibility must still be tested.
 SUMMARY = "Host cryptography dependency for Espressif image packaging"
