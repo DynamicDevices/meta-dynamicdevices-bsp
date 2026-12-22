@@ -1,0 +1,29 @@
+From: Briar <briar@localhost>
+Subject: [PATCH] hwclock: report unsupported kernel timezone syscall on RV32
+
+Some musl architectures, including riscv32, expose neither SYS_settimeofday
+nor SYS_settimeofday_time32. The alias above the call cannot help there.
+Keep hwclock enabled, but report ENOSYS when asked to set the kernel timezone
+on such targets. Retain the existing syscall and libc paths everywhere else.
+Do not pass the timezone to musl's settimeofday wrapper, which ignores it.
+
+Upstream-Status: Pending
+Assisted-by: Briar
+---
+diff --git a/util-linux/hwclock.c b/util-linux/hwclock.c
+--- a/util-linux/hwclock.c
++++ b/util-linux/hwclock.c
+@@ -139,7 +139,13 @@ static void set_kernel_tz(const struct timezone *tz)
+ #if !defined(SYS_settimeofday) && defined(SYS_settimeofday_time32)
+ # define SYS_settimeofday SYS_settimeofday_time32
+ #endif
++#ifdef SYS_settimeofday
+ 	int ret = syscall(SYS_settimeofday, NULL, tz);
++#else
++	int ret = -1;
++	(void)tz;
++	errno = ENOSYS;
++#endif
+ #else
+ 	int ret = settimeofday(NULL, tz);
+ #endif
