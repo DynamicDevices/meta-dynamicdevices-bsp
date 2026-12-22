@@ -33,9 +33,12 @@ python __anonymous() {
     if d.getVar("MACHINE") in ("esp32s31", "esp32s31-dd"):
         d.setVarFlag("NO_GENERIC_LICENSE", "GPL-2.0-with-Linux-syscall-note",
                      "LICENSES/esp32s31-kernel-combined.txt")
+        d.appendVarFlag("do_patch", "postfuncs", " esp32s31_kernel_licence_text")
 }
 
-python do_patch:append:esp32s31() {
+# A typed post-function works with kernel-yocto's shell do_patch as well as a
+# Python patch task, without replacing either implementation or existing hooks.
+python esp32s31_kernel_licence_text() {
     from pathlib import Path
 
     if d.getVar("LICENSE") != "GPL-2.0-with-Linux-syscall-note":
